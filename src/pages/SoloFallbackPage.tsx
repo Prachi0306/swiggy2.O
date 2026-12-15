@@ -1,0 +1,167 @@
+import React from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Clock, RotateCcw, ShoppingBag } from 'lucide-react';
+import { RESTAURANTS } from '../data/mockData';
+import { useApp } from '../context/AppContext';
+
+export const SoloFallbackPage: React.FC = () => {
+  const { restaurantId } = useParams<{ restaurantId: string }>();
+  const [searchParams] = useSearchParams();
+  const requestId = searchParams.get('requestId');
+  const navigate = useNavigate();
+
+  const {
+    getCartItems,
+    getCartSubtotal,
+    requests,
+    leaveSharedRequest,
+    retryMatching,
+  } = useApp();
+
+  const restaurant = RESTAURANTS.find((r) => r.id === restaurantId);
+  if (!restaurant) {
+    return (
+      <div className="bg-white rounded-2xl border border-[#F0E6DC] p-8 text-center">
+        <p className="text-base font-bold text-[#242424]">Restaurant not found</p>
+        <Link
+          to="/"
+          className="mt-3 inline-block px-4 py-2 rounded-xl bg-[#FC8019] text-white text-sm font-bold"
+        >
+          Back to Home
+        </Link>
+      </div>
+    );
+  }
+
+  const cartItems = getCartItems(restaurant.id);
+  const subtotal = getCartSubtotal(restaurant.id);
+  const req = requestId ? requests.find((r) => r.id === requestId) : undefined;
+  const soloTotal = subtotal + restaurant.individualDeliveryFee;
+
+  const handleContinueSolo = () => {
+    if (req) {
+      leaveSharedRequest(req.id);
+    }
+    navigate(`/checkout/${restaurant.id}?mode=solo`);
+  };
+
+  const handleCancelReturn = () => {
+    if (req) {
+      leaveSharedRequest(req.id);
+    }
+    navigate('/');
+  };
+
+  const handleRetry = () => {
+    if (req) {
+      retryMatching(req.id);
+      navigate(`/matching/${restaurant.id}/${req.id}`);
+    } else {
+      navigate(`/create-request/${restaurant.id}`);
+    }
+  };
+
+  return (
+    <div className="max-w-xl mx-auto space-y-6 animate-fade-up">
+      <div className="bg-white rounded-3xl border border-[#F0E6DC] p-6 sm:p-8 shadow-sm space-y-5">
+        <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center">
+          <Clock className="w-6 h-6" />
+        </div>
+
+        <div>
+          <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
+            Solo Order Fallback
+          </span>
+          <h1 className="text-2xl font-extrabold text-[#242424] mt-1">
+            We couldn&apos;t find enough nearby students this time.
+          </h1>
+          <p className="text-sm text-[#686868] mt-1.5">
+            No match this time. You can still order individually from {restaurant.name} — your cart items are preserved.
+          </p>
+        </div>
+
+        {/* Restored Cart Summary */}
+        <div className="p-4 rounded-2xl bg-[#FFF9F3] border border-[#F0E6DC] space-y-2.5">
+          <div className="flex items-center gap-2 text-xs font-bold text-[#242424]">
+            <ShoppingBag className="w-4 h-4 text-[#FC8019]" />
+            <span>Your Restored {restaurant.name} Cart</span>
+          </div>
+
+          {cartItems.length === 0 ? (
+            <p className="text-xs text-[#686868]">
+              Your cart is currently empty. Return to {restaurant.name} to add items.
+            </p>
+          ) : (
+            <>
+              <div className="space-y-1">
+                {cartItems.map(({ item, quantity }) => (
+                  <div
+                    key={item.id}
+                    className="flex justify-between text-xs text-[#242424]"
+                  >
+                    <span>
+                      {quantity} × {item.name}
+                    </span>
+                    <span className="font-semibold">₹{item.price * quantity}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="pt-2 border-t border-[#F0E6DC] space-y-1 text-xs">
+                <div className="flex justify-between text-[#686868]">
+                  <span>Food subtotal</span>
+                  <span>₹{subtotal}</span>
+                </div>
+                <div className="flex justify-between text-[#686868]">
+                  <span>Individual delivery fee</span>
+                  <span>₹{restaurant.individualDeliveryFee}</span>
+                </div>
+                <div className="flex justify-between text-sm font-extrabold text-[#242424] pt-1">
+                  <span>Solo Order Total</span>
+                  <span>₹{soloTotal}</span>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="space-y-2.5 pt-1">
+          {cartItems.length > 0 ? (
+            <button
+              type="button"
+              onClick={handleContinueSolo}
+              className="w-full py-3 px-5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors"
+            >
+              <span>Continue with your individual order (₹{soloTotal})</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <Link
+              to={`/restaurant/${restaurant.id}`}
+              className="w-full py-3 px-5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors"
+            >
+              <span>Go to {restaurant.name} Menu</span>
+            </Link>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="py-2.5 px-4 rounded-xl border border-[#F0E6DC] bg-white hover:bg-[#FFF9F3] text-xs font-bold text-[#242424] inline-flex items-center justify-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Try Matching Again</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCancelReturn}
+              className="py-2.5 px-4 rounded-xl border border-[#F0E6DC] bg-white hover:bg-[#FFF9F3] text-xs font-bold text-[#686868]"
+            >
+              Cancel &amp; Return to Restaurants
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

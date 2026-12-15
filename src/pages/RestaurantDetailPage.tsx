@@ -1,0 +1,460 @@
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Clock,
+  Info,
+  MapPin,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Sparkles,
+  Star,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { MENU_ITEMS, RESTAURANTS } from '../data/mockData';
+import { useApp } from '../context/AppContext';
+import { SafeImage } from '../components/common/SafeImage';
+
+export const RestaurantDetailPage: React.FC = () => {
+  const { restaurantId } = useParams<{ restaurantId: string }>();
+  const [searchParams] = useSearchParams();
+  const joinRequestId = searchParams.get('joinRequest');
+  const navigate = useNavigate();
+
+  const {
+    getCartItems,
+    getCartSubtotal,
+    addToCart,
+    updateCartQuantity,
+    clearCart,
+    requests,
+    joinSharedRequest,
+  } = useApp();
+
+  const restaurant = RESTAURANTS.find((r) => r.id === restaurantId);
+  const menu = useMemo(
+    () => MENU_ITEMS.filter((m) => m.restaurantId === restaurantId),
+    [restaurantId]
+  );
+
+  const categories = useMemo(
+    () => ['All', ...Array.from(new Set(menu.map((m) => m.category)))],
+    [menu]
+  );
+
+  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [vegOnly, setVegOnly] = useState(false);
+
+  if (!restaurant) {
+    return (
+      <div className="bg-white rounded-2xl border border-[#F0E6DC] p-8 text-center space-y-3">
+        <p className="text-base font-bold text-[#242424]">Restaurant not found</p>
+        <Link
+          to="/"
+          className="inline-block px-4 py-2 rounded-xl bg-[#FC8019] text-white text-sm font-bold"
+        >
+          Back to Home
+        </Link>
+      </div>
+    );
+  }
+
+  const cartItems = getCartItems(restaurant.id);
+  const subtotal = getCartSubtotal(restaurant.id);
+  const individualTotal = subtotal > 0 ? subtotal + restaurant.individualDeliveryFee : 0;
+
+  const targetJoinRequest = joinRequestId
+    ? requests.find((r) => r.id === joinRequestId && r.restaurantId === restaurant.id)
+    : undefined;
+
+  const filteredMenu = menu.filter((item) => {
+    if (selectedCategory !== 'All' && item.category !== selectedCategory) return false;
+    if (vegOnly && !item.isVeg) return false;
+    return true;
+  });
+
+  const getItemQty = (itemId: string) =>
+    cartItems.find((c) => c.item.id === itemId)?.quantity ?? 0;
+
+  const handleProceedShared = () => {
+    if (cartItems.length === 0) return;
+
+    if (targetJoinRequest) {
+      const res = joinSharedRequest(targetJoinRequest.id);
+      if (res.ok) {
+        navigate(`/matching/${restaurant.id}/${targetJoinRequest.id}`);
+        return;
+      }
+    }
+    navigate(`/create-request/${restaurant.id}`);
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-up">
+      {/* Back link */}
+      <button
+        type="button"
+        onClick={() => navigate(-1)}
+        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#686868] hover:text-[#242424]"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        <span>Back</span>
+      </button>
+
+      {/* Join Request Banner if coming from a request card */}
+      {targetJoinRequest && (
+        <div className="p-4 rounded-2xl bg-[#FFF2E6] border border-[#FC8019]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <Users className="w-5 h-5 text-[#E96B10] shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold text-[#242424]">
+                Adding your own items to join {targetJoinRequest.creatorName}&apos;s {restaurant.name} request
+              </p>
+              <p className="text-xs text-[#686868]">
+                Your cart and payment stay completely separate. Add at least 1 item to continue into the match room.
+              </p>
+            </div>
+          </div>
+          {cartItems.length > 0 && (
+            <button
+              type="button"
+              onClick={handleProceedShared}
+              className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-bold shrink-0"
+            >
+              Join Match Room
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Restaurant Hero Card */}
+      <div className="bg-white rounded-3xl border border-[#F0E6DC] overflow-hidden shadow-xs">
+        <div className="relative h-44 sm:h-56">
+          <SafeImage
+            src={restaurant.bannerUrl}
+            alt={restaurant.name}
+            className="w-full h-full object-cover"
+            fallbackLabel={restaurant.name}
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
+          <div className="absolute bottom-4 left-4 right-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3 text-white">
+            <div>
+              <div className="flex items-center gap-2">
+                <span
+                  className="w-9 h-9 rounded-xl font-extrabold text-sm flex items-center justify-center shadow-sm border border-white/20"
+                  style={{ backgroundColor: restaurant.logoBg }}
+                >
+                  {restaurant.logoText}
+                </span>
+                <h1 className="text-2xl sm:text-3xl font-extrabold">{restaurant.name}</h1>
+              </div>
+              <p className="text-xs sm:text-sm text-gray-200 mt-1">
+                {restaurant.cuisine} · {restaurant.areaName}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white">
+                <Star className="w-3.5 h-3.5 fill-white" />
+                {restaurant.rating} ({restaurant.ratingNote})
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/50 backdrop-blur-xs">
+                <Clock className="w-3.5 h-3.5" />
+                {restaurant.deliveryTimeMin} mins
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/50 backdrop-blur-xs">
+                <MapPin className="w-3.5 h-3.5" />
+                {restaurant.distanceKm} km away
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content: Menu + Cart Summary */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Menu Column */}
+        <div className="lg:col-span-7 xl:col-span-8 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-[#F0E6DC]">
+            <div className="flex items-center gap-1.5 overflow-x-auto">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-colors ${
+                    selectedCategory === cat
+                      ? 'bg-[#242424] text-white'
+                      : 'bg-[#FFF9F3] text-[#686868] hover:text-[#242424]'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setVegOnly((v) => !v)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                vegOnly
+                  ? 'bg-emerald-50 border-emerald-300 text-[#16834A]'
+                  : 'bg-white border-[#F0E6DC] text-[#686868]'
+              }`}
+            >
+              Veg Only
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            {filteredMenu.map((item) => {
+              const qty = getItemQty(item.id);
+              return (
+                <div
+                  key={item.id}
+                  className="bg-white rounded-2xl border border-[#F0E6DC] p-4 flex items-center justify-between gap-4 hover:border-[#FC8019]/50 transition-colors"
+                >
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-3.5 h-3.5 rounded-xs border flex items-center justify-center ${
+                          item.isVeg ? 'border-emerald-600' : 'border-red-600'
+                        }`}
+                        title={item.isVeg ? 'Vegetarian' : 'Non-vegetarian'}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            item.isVeg ? 'bg-emerald-600' : 'bg-red-600'
+                          }`}
+                        />
+                      </span>
+                      {item.isBestseller && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-[#E96B10] border border-amber-200">
+                          Bestseller
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="text-sm sm:text-base font-bold text-[#242424]">
+                      {item.name}
+                    </h3>
+                    <p className="text-sm font-extrabold text-[#242424]">
+                      ₹{item.price}
+                    </p>
+                    <p className="text-xs text-[#686868] line-clamp-2">
+                      {item.description}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col items-center gap-2 shrink-0">
+                    <div className="w-24 h-20 rounded-xl overflow-hidden border border-[#F0E6DC]">
+                      <SafeImage
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="w-full h-full object-cover"
+                        fallbackLabel={item.name}
+                      />
+                    </div>
+
+                    {qty === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => addToCart(restaurant.id, item)}
+                        className="w-24 py-1.5 rounded-xl bg-white border border-[#FC8019] text-[#E96B10] hover:bg-[#FC8019] hover:text-white text-xs font-extrabold transition-colors"
+                      >
+                        ADD +
+                      </button>
+                    ) : (
+                      <div className="w-24 flex items-center justify-between rounded-xl bg-[#FC8019] text-white px-2 py-1.5 font-bold text-xs">
+                        <button
+                          type="button"
+                          onClick={() => updateCartQuantity(restaurant.id, item.id, -1)}
+                          aria-label={`Decrease quantity of ${item.name}`}
+                          className="p-0.5 hover:bg-black/10 rounded"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span>{qty}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateCartQuantity(restaurant.id, item.id, 1)}
+                          aria-label={`Increase quantity of ${item.name}`}
+                          className="p-0.5 hover:bg-black/10 rounded"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Cart & Delivery Cost Panel */}
+        <aside className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-20 space-y-4">
+          <div className="bg-white rounded-2xl border border-[#F0E6DC] shadow-sm overflow-hidden">
+            <div className="px-4 py-3.5 bg-[#FFF9F3] border-b border-[#F0E6DC] flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShoppingBag className="w-4 h-4 text-[#FC8019]" />
+                <h2 className="text-sm font-bold text-[#242424]">
+                  Your Separate Cart
+                </h2>
+              </div>
+              {cartItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => clearCart(restaurant.id)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#686868] hover:text-red-600"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {cartItems.length === 0 ? (
+              <div className="p-6 text-center space-y-2">
+                <p className="text-sm font-bold text-[#242424]">Your cart is empty</p>
+                <p className="text-xs text-[#686868]">
+                  Add items from {restaurant.name} to see your individual delivery fee or start a shared request.
+                </p>
+              </div>
+            ) : (
+              <div className="p-4 space-y-4">
+                <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                  {cartItems.map(({ item, quantity }) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-[#242424] truncate">
+                          {item.name}
+                        </p>
+                        <p className="text-[#686868]">₹{item.price} each</p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5 border border-[#F0E6DC] rounded-lg px-1.5 py-0.5 bg-[#FFF9F3]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateCartQuantity(restaurant.id, item.id, -1)
+                            }
+                            aria-label="Remove one"
+                            className="text-[#686868] hover:text-[#242424]"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="font-bold w-4 text-center">{quantity}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateCartQuantity(restaurant.id, item.id, 1)
+                            }
+                            aria-label="Add one"
+                            className="text-[#686868] hover:text-[#242424]"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <span className="font-bold text-[#242424] w-12 text-right">
+                          ₹{item.price * quantity}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Delivery Cost Breakdown */}
+                <div className="pt-3 border-t border-[#F0E6DC] space-y-1.5 text-xs">
+                  <div className="flex justify-between text-[#686868]">
+                    <span>Food subtotal</span>
+                    <span className="font-semibold text-[#242424]">₹{subtotal}</span>
+                  </div>
+                  <div className="flex justify-between text-[#686868]">
+                    <span>Individual delivery charge ({restaurant.distanceKm} km)</span>
+                    <span className="font-semibold text-[#242424]">
+                      ₹{restaurant.individualDeliveryFee}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-sm font-extrabold text-[#242424] pt-1.5 border-t border-dashed border-[#F0E6DC]">
+                    <span>Solo Total</span>
+                    <span>₹{individualTotal}</span>
+                  </div>
+                </div>
+
+                {/* Shared Delivery Upsell Card */}
+                <div className="p-3.5 rounded-2xl bg-[#FFF2E6] border border-[#FC8019]/35 space-y-2.5">
+                  <div className="flex items-start gap-2">
+                    <Sparkles className="w-4 h-4 text-[#E96B10] shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-extrabold text-[#242424]">
+                        Delivery feels expensive? (₹{restaurant.individualDeliveryFee} solo)
+                      </p>
+                      <p className="text-[11px] text-[#686868] mt-0.5">
+                        Share delivery with nearby students ordering from {restaurant.name}. Your items &amp; payment stay separate.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleProceedShared}
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs sm:text-sm font-bold transition-colors shadow-xs"
+                  >
+                    {targetJoinRequest
+                      ? `Join ${targetJoinRequest.creatorName}'s Shared Request`
+                      : 'Try Shared Delivery'}
+                  </button>
+                </div>
+
+                {/* Normal Solo Order Option */}
+                <button
+                  type="button"
+                  onClick={() => navigate(`/checkout/${restaurant.id}?mode=solo`)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#FFF9F3] border border-[#F0E6DC] text-[#242424] text-xs font-bold transition-colors"
+                >
+                  Continue with Solo Order (₹{individualTotal})
+                </button>
+
+                <p className="flex items-center gap-1.5 text-[11px] text-[#686868]">
+                  <Info className="w-3.5 h-3.5 shrink-0 text-[#FC8019]" />
+                  <span>Shared delivery is optional. Normal solo ordering is always available.</span>
+                </p>
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {/* Sticky Mobile Cart Bar so mobile users don't have to scroll past the entire menu */}
+      {cartItems.length > 0 && (
+        <div className="lg:hidden fixed bottom-16 inset-x-3 z-30 animate-fade-up">
+          <div className="bg-[#242424] text-white rounded-2xl shadow-xl border border-white/10 p-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold truncate">
+                {cartItems.reduce((s, c) => s + c.quantity, 0)} item
+                {cartItems.reduce((s, c) => s + c.quantity, 0) > 1 ? 's' : ''} · ₹{subtotal}
+              </p>
+              <p className="text-[11px] text-amber-200 truncate">
+                Solo delivery ₹{restaurant.individualDeliveryFee} (Total ₹{individualTotal})
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleProceedShared}
+              className="px-3.5 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-extrabold shrink-0"
+            >
+              {targetJoinRequest ? 'Join Match Room' : 'Try Shared Delivery'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

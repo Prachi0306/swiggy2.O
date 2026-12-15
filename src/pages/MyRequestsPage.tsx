@@ -1,0 +1,183 @@
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Clock, Compass, Radio, Users } from 'lucide-react';
+import { RESTAURANTS } from '../data/mockData';
+import { useApp } from '../context/AppContext';
+import { formatCountdown } from '../utils/format';
+
+type RequestTab = 'active' | 'joined' | 'expired' | 'completed';
+
+export const MyRequestsPage: React.FC = () => {
+  const { requests, profile, leaveSharedRequest } = useApp();
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<RequestTab>('active');
+
+  const userRequests = useMemo(
+    () => requests.filter((r) => r.isUserInvolved || r.creatorId === profile.id),
+    [profile.id, requests]
+  );
+
+  const categorized = useMemo(() => {
+    return {
+      active: userRequests.filter(
+        (r) =>
+          (r.status === 'waiting' || r.status === 'ready' || r.status === 'infeasible') &&
+          r.remainingSeconds > 0
+      ),
+      joined: userRequests.filter(
+        (r) =>
+          r.creatorId !== profile.id &&
+          r.participants.some((p) => p.id === profile.id) &&
+          r.status !== 'cancelled'
+      ),
+      expired: userRequests.filter(
+        (r) => r.status === 'expired' || r.status === 'cancelled' || (r.remainingSeconds <= 0 && r.status !== 'confirmed')
+      ),
+      completed: userRequests.filter((r) => r.status === 'confirmed'),
+    };
+  }, [profile.id, userRequests]);
+
+  const list = categorized[tab];
+
+  const tabs: Array<{ id: RequestTab; label: string; count: number }> = [
+    { id: 'active', label: 'Active', count: categorized.active.length },
+    { id: 'joined', label: 'Joined', count: categorized.joined.length },
+    { id: 'expired', label: 'Expired / Cancelled', count: categorized.expired.length },
+    { id: 'completed', label: 'Completed', count: categorized.completed.length },
+  ];
+
+  return (
+    <div className="space-y-6 animate-fade-up">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-[#242424]">My Shared Requests</h1>
+          <p className="text-sm text-[#686868]">
+            Track requests you started or joined across nearby student clusters.
+          </p>
+        </div>
+
+        <Link
+          to="/discover"
+          className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-bold"
+        >
+          <Compass className="w-4 h-4" />
+          <span>Discover Requests</span>
+        </Link>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-colors ${
+              tab === t.id
+                ? 'bg-[#242424] text-white'
+                : 'bg-white border border-[#F0E6DC] text-[#686868] hover:text-[#242424]'
+            }`}
+          >
+            {t.label} ({t.count})
+          </button>
+        ))}
+      </div>
+
+      {/* List */}
+      {list.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-[#F0E6DC] p-8 text-center space-y-3">
+          <Radio className="w-7 h-7 text-[#FC8019] mx-auto" />
+          <p className="text-sm font-bold text-[#242424]">
+            No requests in this category yet
+          </p>
+          <p className="text-xs text-[#686868] max-w-md mx-auto">
+            Pick a restaurant, add your items, and start or join a nearby shared delivery request.
+          </p>
+          <Link
+            to="/"
+            className="inline-block px-4 py-2 rounded-xl bg-[#FFF2E6] text-[#E96B10] text-xs font-bold"
+          >
+            Browse Restaurants
+          </Link>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {list.map((req) => {
+            const restaurant = RESTAURANTS.find((r) => r.id === req.restaurantId);
+            return (
+              <div
+                key={req.id}
+                className="bg-white rounded-2xl border border-[#F0E6DC] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-base font-bold text-[#242424]">
+                      {restaurant?.name ?? req.restaurantId}
+                    </span>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#FFF2E6] text-[#E96B10] capitalize">
+                      {req.status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#686868]">
+                    {req.approximateArea} · Started by{' '}
+                    {req.creatorId === profile.id
+                      ? `${profile.name} (You)`
+                      : req.creatorName}
+                  </p>
+                  <div className="flex items-center gap-4 text-xs font-semibold text-[#242424] pt-1">
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5 text-[#FC8019]" />
+                      {req.participants.length}/{req.maxParticipants} students
+                    </span>
+                    {req.remainingSeconds > 0 && req.status !== 'confirmed' && (
+                      <span className="inline-flex items-center gap-1 text-[#E96B10]">
+                        <Clock className="w-3.5 h-3.5" />
+                        {formatCountdown(req.remainingSeconds)} left
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {(req.status === 'waiting' ||
+                    req.status === 'ready' ||
+                    req.status === 'infeasible') && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(`/matching/${req.restaurantId}/${req.id}`)
+                        }
+                        className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-bold"
+                      >
+                        Open Match Room
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => leaveSharedRequest(req.id)}
+                        className="px-3 py-2 rounded-xl border border-[#F0E6DC] text-xs font-bold text-[#686868] hover:text-red-700"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                  {req.status === 'expired' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(`/fallback/${req.restaurantId}?requestId=${req.id}`)
+                      }
+                      className="px-4 py-2 rounded-xl bg-[#242424] text-white text-xs font-bold"
+                    >
+                      Solo Fallback
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

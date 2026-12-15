@@ -1,0 +1,226 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import {
+  Bell,
+  ChevronDown,
+  Compass,
+  Home,
+  MapPin,
+  Package,
+  Radio,
+  ShoppingBag,
+  User,
+  UtensilsCrossed,
+} from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { LocationModal } from './LocationModal';
+
+export const Navbar: React.FC = () => {
+  const {
+    profile,
+    customLocationLabel,
+    notifications,
+    markNotificationsRead,
+    requests,
+    getActiveCartSummary,
+  } = useApp();
+  const location = useLocation();
+  const [locModalOpen, setLocModalOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const notifRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotifOpen(false);
+    };
+    if (notifOpen) {
+      document.addEventListener('mousedown', handleOutside);
+      document.addEventListener('keydown', handleKey);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [notifOpen]);
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+  const activeUserRequests = requests.filter(
+    (r) => r.isUserInvolved && (r.status === 'waiting' || r.status === 'ready')
+  ).length;
+  const activeCart = getActiveCartSummary();
+
+  const navLinks = [
+    { to: '/', label: 'Home', icon: Home },
+    { to: '/discover', label: 'Discover', icon: Compass },
+    { to: '/my-requests', label: 'My Requests', icon: Radio, badge: activeUserRequests },
+    { to: '/orders', label: 'Orders', icon: Package },
+  ];
+
+  return (
+    <>
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-[#F0E6DC]">
+        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-2 sm:gap-3">
+          {/* Left: Brand + Location */}
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
+              <div className="w-9 h-9 rounded-xl bg-[#FC8019] text-white flex items-center justify-center shadow-sm group-hover:bg-[#E96B10] transition-colors">
+                <UtensilsCrossed className="w-5 h-5" />
+              </div>
+              <div className="leading-tight">
+                <span className="block text-sm sm:text-base font-extrabold text-[#242424] tracking-tight">
+                  Nearby Shared Delivery
+                </span>
+                <span className="hidden sm:block text-[11px] font-medium text-[#686868]">
+                  Food for Thought 2.0 Concept
+                </span>
+              </div>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setLocModalOpen(true)}
+              className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] hover:border-[#FC8019] transition-colors text-left max-w-[240px]"
+            >
+              <MapPin className="w-4 h-4 text-[#FC8019] shrink-0" />
+              <span className="text-xs font-semibold text-[#242424] truncate">
+                {customLocationLabel}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 text-[#686868] shrink-0" />
+            </button>
+          </div>
+
+          {/* Center: Desktop Nav */}
+          <nav className="hidden lg:flex items-center gap-1">
+            {navLinks.map((item) => {
+              const Icon = item.icon;
+              const isActive =
+                item.to === '/'
+                  ? location.pathname === '/'
+                  : location.pathname.startsWith(item.to);
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`relative flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                    isActive
+                      ? 'bg-[#FFF2E6] text-[#E96B10]'
+                      : 'text-[#686868] hover:text-[#242424] hover:bg-[#FFF9F3]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{item.label}</span>
+                  {item.badge ? (
+                    <span className="ml-1 px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-[#FC8019] text-white">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Right: Active Cart + Mobile Location + Notifications + Profile */}
+          <div className="flex items-center gap-2 shrink-0">
+            {activeCart && (
+              <Link
+                to={`/restaurant/${activeCart.restaurantId}`}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF2E6] border border-[#FC8019]/40 text-xs font-bold text-[#E96B10] hover:bg-[#FFE8D1] transition-colors"
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>
+                  {activeCart.itemCount} · ₹{activeCart.subtotal}
+                </span>
+              </Link>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setLocModalOpen(true)}
+              className="md:hidden flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] text-xs font-semibold text-[#242424] max-w-[125px]"
+              aria-label="Edit student area"
+            >
+              <MapPin className="w-3.5 h-3.5 text-[#FC8019] shrink-0" />
+              <span className="truncate">{customLocationLabel}</span>
+            </button>
+
+            <div className="relative" ref={notifRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen((o) => !o);
+                  if (!notifOpen) markNotificationsRead();
+                }}
+                className="relative p-2 rounded-xl border border-[#F0E6DC] bg-white hover:bg-[#FFF9F3] text-[#242424] transition-colors"
+                aria-label="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FC8019]" />
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 bg-white border border-[#F0E6DC] rounded-2xl shadow-xl p-3 z-50 animate-fade-up">
+                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#F0E6DC]">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#686868]">
+                      Activity & Nearby Alerts
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-xs font-semibold text-[#FC8019]"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {notifications.map((n) => (
+                      <div
+                        key={n.id}
+                        className="p-2.5 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#242424]">
+                            {n.title}
+                          </span>
+                          <span className="text-[10px] text-[#686868] shrink-0">
+                            {n.time}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#686868] mt-1">{n.message}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <Link
+              to="/profile"
+              className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl border border-[#F0E6DC] hover:border-[#FC8019] bg-white transition-colors"
+              aria-label="Profile"
+            >
+              <div
+                className="w-7 h-7 rounded-lg text-white text-xs font-bold flex items-center justify-center"
+                style={{ backgroundColor: profile.avatarColor }}
+              >
+                {profile.initials}
+              </div>
+              <span className="hidden sm:inline text-xs font-semibold text-[#242424]">
+                {profile.name.split(' ')[0]}
+              </span>
+              <User className="w-3.5 h-3.5 text-[#686868] sm:hidden" />
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <LocationModal open={locModalOpen} onClose={() => setLocModalOpen(false)} />
+    </>
+  );
+};
