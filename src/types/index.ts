@@ -65,6 +65,11 @@ export interface Restaurant {
   deliveryTimeMin: number;
   distanceKm: number;
   individualDeliveryFee: number;
+  illustrativeTiers?: Array<{
+    count: number;
+    estimatedCost: number;
+    estimatedSaving: number;
+  }>;
   bannerUrl: string;
   logoText: string;
   logoBg: string;
@@ -100,8 +105,36 @@ export interface ParticipantInfo {
   soloDeliveryFee: number;
   coords: MapCoords;
   hasConfirmed: boolean;
+  cartReady?: boolean;
+  cartReadyAt?: string;
   paymentStatus: 'Pending' | 'Paid (Demo)';
   isCurrentUser?: boolean;
+}
+
+export type GroupLifecycleStage =
+  | 'WAITING_FOR_PARTICIPANTS'
+  | 'COLLECTING_CARTS'
+  | 'AWAITING_CONFIRMATIONS'
+  | 'ALL_PARTICIPANTS_READY'
+  | 'INDIVIDUAL_CHECKOUT'
+  | 'SHARED_TRIP_CONFIRMED';
+
+export interface DemoPersona {
+  id: string;
+  name: string;
+  initials: string;
+  avatarColor: string;
+  accommodationCluster: string;
+  accommodationLabel: string;
+  trustGroup: TrustGroup;
+  approximateLatitude: number;
+  approximateLongitude: number;
+  coords: MapCoords;
+  locationId?: string;
+  defaultPreference?: MatchingPreference;
+  shareApproximateAreaOnly?: boolean;
+  hideExactFlatNumber?: boolean;
+  isDemoPersona?: boolean;
 }
 
 export interface SharedRequest {
@@ -112,14 +145,50 @@ export interface SharedRequest {
   matchingWindowMinutes: MatchingWindowMinutes;
   matchingPreference: MatchingPreference;
   status: SharedRequestStatus;
+  lifecycleStage?: GroupLifecycleStage;
   createdAt: string;
+  expiresAt?: string;
   remainingSeconds: number;
   minParticipants: number;
   maxParticipants: number;
   participants: ParticipantInfo[];
   approximateArea: string;
+  tripId?: string;
   isUserInvolved: boolean;
+  hasUserConfirmed?: boolean;
+  hasUserCartReady?: boolean;
   infeasibleReason?: string;
+  compatible?: boolean;
+  incompatibilityReason?: string;
+  hasTrustedPeer?: boolean;
+  distanceKm?: number;
+  feasibility?: {
+    feasible: boolean;
+    reason?: string;
+    maxSpreadKm: number;
+    maxDetourKm: number;
+  };
+  costAllocation?: {
+    reconcilable: boolean;
+    reason?: string;
+    soloDeliveryCost: number;
+    estimatedPooledCost: number;
+    userAllocatedCost: number;
+    userEstimatedSaving: number;
+    participantCount: number;
+    breakdown: CostAllocationRow[];
+    tiers: Array<{
+      count: number;
+      estimatedCost: number;
+      estimatedSaving: number;
+    }>;
+    allocations: Array<{
+      userId: string;
+      soloDeliveryFee: number;
+      allocatedDeliveryFee: number;
+      estimatedSaving: number;
+    }>;
+  };
 }
 
 export interface OrderItemSnapshot {

@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Clock, RotateCcw, ShoppingBag } from 'lucide-react';
-import { RESTAURANTS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 
 export const SoloFallbackPage: React.FC = () => {
@@ -11,14 +10,16 @@ export const SoloFallbackPage: React.FC = () => {
   const navigate = useNavigate();
 
   const {
+    restaurants,
     getCartItems,
     getCartSubtotal,
     requests,
+    myRequests,
     leaveSharedRequest,
     retryMatching,
   } = useApp();
 
-  const restaurant = RESTAURANTS.find((r) => r.id === restaurantId);
+  const restaurant = restaurants.find((r) => r.id === restaurantId);
   if (!restaurant) {
     return (
       <div className="bg-white rounded-2xl border border-[#F0E6DC] p-8 text-center">
@@ -35,26 +36,29 @@ export const SoloFallbackPage: React.FC = () => {
 
   const cartItems = getCartItems(restaurant.id);
   const subtotal = getCartSubtotal(restaurant.id);
-  const req = requestId ? requests.find((r) => r.id === requestId) : undefined;
+  const req = requestId
+    ? requests.find((r) => r.id === requestId) ??
+      myRequests.find((r) => r.id === requestId)
+    : undefined;
   const soloTotal = subtotal + restaurant.individualDeliveryFee;
 
-  const handleContinueSolo = () => {
-    if (req) {
-      leaveSharedRequest(req.id);
+  const handleContinueSolo = async () => {
+    if (req && req.isUserInvolved && !req.hasUserConfirmed) {
+      await leaveSharedRequest(req.id);
     }
     navigate(`/checkout/${restaurant.id}?mode=solo`);
   };
 
-  const handleCancelReturn = () => {
-    if (req) {
-      leaveSharedRequest(req.id);
+  const handleCancelReturn = async () => {
+    if (req && req.isUserInvolved && !req.hasUserConfirmed) {
+      await leaveSharedRequest(req.id);
     }
     navigate('/');
   };
 
-  const handleRetry = () => {
+  const handleRetry = async () => {
     if (req) {
-      retryMatching(req.id);
+      await retryMatching(req.id);
       navigate(`/matching/${restaurant.id}/${req.id}`);
     } else {
       navigate(`/create-request/${restaurant.id}`);

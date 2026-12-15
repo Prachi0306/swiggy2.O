@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Filter, PlusCircle, Search, ShieldCheck } from 'lucide-react';
-import { RESTAURANTS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { SharedRequestCard } from '../components/shared/SharedRequestCard';
 
 export const DiscoverPage: React.FC = () => {
   const {
+    restaurants,
     requests,
     getCartItemCount,
     joinSharedRequest,
@@ -33,23 +33,23 @@ export const DiscoverPage: React.FC = () => {
       }
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
-        const rest = RESTAURANTS.find((r) => r.id === req.restaurantId);
+        const rest = restaurants.find((r) => r.id === req.restaurantId);
         const hay = `${rest?.name ?? ''} ${req.creatorName} ${req.approximateArea}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [requests, selectedRestaurantId, trustedOnly, searchTerm]);
+  }, [requests, restaurants, selectedRestaurantId, trustedOnly, searchTerm]);
 
-  const handleJoin = (requestId: string) => {
+  const handleJoin = async (requestId: string) => {
     const req = requests.find((r) => r.id === requestId);
     if (!req) return;
+    const res = await joinSharedRequest(requestId);
+    if (!res.ok) return;
+
     if (getCartItemCount(req.restaurantId) === 0) {
       navigate(`/restaurant/${req.restaurantId}?joinRequest=${req.id}`);
-      return;
-    }
-    const res = joinSharedRequest(requestId);
-    if (res.ok) {
+    } else {
       navigate(`/matching/${req.restaurantId}/${requestId}`);
     }
   };
@@ -124,7 +124,7 @@ export const DiscoverPage: React.FC = () => {
           >
             All Restaurants
           </button>
-          {RESTAURANTS.map((r) => (
+          {restaurants.map((r) => (
             <button
               key={r.id}
               type="button"

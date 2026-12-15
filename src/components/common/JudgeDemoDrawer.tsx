@@ -10,7 +10,6 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { RESTAURANTS } from '../../data/mockData';
 
 interface JudgeDemoDrawerProps {
   open: boolean;
@@ -23,12 +22,15 @@ export const JudgeDemoDrawer: React.FC<JudgeDemoDrawerProps> = ({
 }) => {
   const {
     requests,
+    myRequests,
+    restaurants,
     activeRequestId,
     simulatePeerJoin,
     simulatePeerLeave,
     simulateRequestExpire,
     retryMatching,
     resetDemo,
+    refreshDemoSamples,
   } = useApp();
   const navigate = useNavigate();
 
@@ -36,13 +38,16 @@ export const JudgeDemoDrawer: React.FC<JudgeDemoDrawerProps> = ({
 
   const targetReq =
     requests.find((r) => r.id === activeRequestId) ??
-    requests.find(
-      (r) => r.isUserInvolved && (r.status === 'waiting' || r.status === 'ready' || r.status === 'infeasible')
+    myRequests.find((r) => r.id === activeRequestId) ??
+    myRequests.find(
+      (r) =>
+        r.isUserInvolved &&
+        (r.status === 'waiting' || r.status === 'ready' || r.status === 'infeasible')
     ) ??
     requests.find((r) => r.status === 'waiting' || r.status === 'ready');
 
   const restaurant = targetReq
-    ? RESTAURANTS.find((r) => r.id === targetReq.restaurantId)
+    ? restaurants.find((r) => r.id === targetReq.restaurantId)
     : undefined;
 
   return (
@@ -67,7 +72,7 @@ export const JudgeDemoDrawer: React.FC<JudgeDemoDrawerProps> = ({
           </div>
 
           <p className="text-xs text-[#686868] leading-relaxed">
-            These controls sit outside the customer UI so judges can trigger live matching transitions and edge cases on demand.
+            These controls execute real backend API requests against SQLite so judges can also test peer joins, route rejections, and window expiry from a single screen.
           </p>
 
           {targetReq ? (
@@ -77,7 +82,8 @@ export const JudgeDemoDrawer: React.FC<JudgeDemoDrawerProps> = ({
                   Target Request: {restaurant?.name ?? targetReq.restaurantId}
                 </p>
                 <p className="text-[#686868] mt-0.5">
-                  Status: <span className="font-semibold capitalize">{targetReq.status}</span> ·{' '}
+                  Status:{' '}
+                  <span className="font-semibold capitalize">{targetReq.status}</span> ·{' '}
                   {targetReq.participants.length}/{targetReq.maxParticipants} students
                 </p>
               </div>
@@ -85,8 +91,8 @@ export const JudgeDemoDrawer: React.FC<JudgeDemoDrawerProps> = ({
               <div className="space-y-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    simulatePeerJoin(targetReq.id, 'trusted');
+                  onClick={async () => {
+                    await simulatePeerJoin(targetReq.id, 'trusted');
                     navigate(`/matching/${targetReq.restaurantId}/${targetReq.id}`);
                     onClose();
                   }}
@@ -94,13 +100,13 @@ export const JudgeDemoDrawer: React.FC<JudgeDemoDrawerProps> = ({
                   className="w-full px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-[#16834A] text-xs font-bold flex items-center gap-2 text-left"
                 >
                   <UserPlus className="w-4 h-4 shrink-0" />
-                  <span>Simulate Trusted Circle Join (Same PG / Apt)</span>
+                  <span>Join as Trusted Circle Peer (SQLite)</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => {
-                    simulatePeerJoin(targetReq.id, 'nearby');
+                  onClick={async () => {
+                    await simulatePeerJoin(targetReq.id, 'nearby');
                     navigate(`/matching/${targetReq.restaurantId}/${targetReq.id}`);
                     onClose();
                   }}
@@ -108,13 +114,13 @@ export const JudgeDemoDrawer: React.FC<JudgeDemoDrawerProps> = ({
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF2E6] hover:bg-[#FFE6CE] disabled:opacity-50 text-[#E96B10] text-xs font-bold flex items-center gap-2 text-left"
                 >
                   <UserPlus className="w-4 h-4 shrink-0" />
-                  <span>Simulate Nearby Student Join</span>
+                  <span>Join as Nearby Student (Priya · SQLite)</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => {
-                    simulatePeerJoin(targetReq.id, 'far_outlier');
+                  onClick={async () => {
+                    await simulatePeerJoin(targetReq.id, 'far_outlier');
                     navigate(`/matching/${targetReq.restaurantId}/${targetReq.id}`);
                     onClose();
                   }}
@@ -122,29 +128,30 @@ export const JudgeDemoDrawer: React.FC<JudgeDemoDrawerProps> = ({
                   className="w-full px-3.5 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 text-xs font-bold flex items-center gap-2 text-left"
                 >
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>Trigger Route Not Feasible (Opposite Zone)</span>
+                  <span>Test Far-Corridor Join (Haversine Rejection)</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => {
-                    simulatePeerLeave(targetReq.id);
+                  onClick={async () => {
+                    await simulatePeerLeave(targetReq.id);
                     navigate(`/matching/${targetReq.restaurantId}/${targetReq.id}`);
                     onClose();
                   }}
                   disabled={
-                    targetReq.participants.filter((p) => !p.isCurrentUser).length === 0
+                    targetReq.participants.filter((p) => !p.isCurrentUser && !p.hasConfirmed)
+                      .length === 0
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 disabled:opacity-50 text-[#242424] text-xs font-bold flex items-center gap-2 text-left"
                 >
                   <UserMinus className="w-4 h-4 shrink-0" />
-                  <span>Simulate Peer Cancels Before Confirmation</span>
+                  <span>Remove Unconfirmed Peer &amp; Recalculate</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => {
-                    simulateRequestExpire(targetReq.id);
+                  onClick={async () => {
+                    await simulateRequestExpire(targetReq.id);
                     navigate(`/matching/${targetReq.restaurantId}/${targetReq.id}`);
                     onClose();
                   }}
@@ -157,8 +164,8 @@ export const JudgeDemoDrawer: React.FC<JudgeDemoDrawerProps> = ({
                 {(targetReq.status === 'expired' || targetReq.status === 'infeasible') && (
                   <button
                     type="button"
-                    onClick={() => {
-                      retryMatching(targetReq.id);
+                    onClick={async () => {
+                      await retryMatching(targetReq.id);
                       navigate(`/matching/${targetReq.restaurantId}/${targetReq.id}`);
                       onClose();
                     }}
@@ -177,18 +184,29 @@ export const JudgeDemoDrawer: React.FC<JudgeDemoDrawerProps> = ({
           )}
         </div>
 
-        <div className="pt-4 border-t border-[#F0E6DC]">
+        <div className="pt-4 border-t border-[#F0E6DC] space-y-2">
           <button
             type="button"
-            onClick={() => {
-              resetDemo();
+            onClick={async () => {
+              await refreshDemoSamples();
+              onClose();
+            }}
+            className="w-full py-2.5 px-4 rounded-xl border border-[#F0E6DC] bg-[#FFF9F3] hover:border-[#FC8019] text-[#242424] text-xs font-bold inline-flex items-center justify-center gap-2"
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-[#FC8019]" />
+            <span>Refresh Sample Request Timers (Safe)</span>
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              await resetDemo();
               navigate('/');
               onClose();
             }}
             className="w-full py-2.5 px-4 rounded-xl bg-[#242424] hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center gap-2"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Full Demo State</span>
+            <span>Reset SQLite Demo Database</span>
           </button>
         </div>
       </div>

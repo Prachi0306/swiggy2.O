@@ -12,7 +12,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { RESTAURANTS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { SafeImage } from '../components/common/SafeImage';
 import { SharedRequestCard } from '../components/shared/SharedRequestCard';
@@ -22,6 +21,7 @@ export const HomePage: React.FC = () => {
   const {
     customLocationLabel,
     currentLocation,
+    restaurants,
     requests,
     getCartItemCount,
     getActiveCartSummary,
@@ -38,18 +38,17 @@ export const HomePage: React.FC = () => {
   );
   const activeCart = getActiveCartSummary();
 
-  const handleJoinFromHome = (requestId: string) => {
+  const handleJoinFromHome = async (requestId: string) => {
     const target = requests.find((r) => r.id === requestId);
     if (!target) return;
+
+    const res = await joinSharedRequest(requestId);
+    if (!res.ok) return;
 
     const itemCount = getCartItemCount(target.restaurantId);
     if (itemCount === 0) {
       navigate(`/restaurant/${target.restaurantId}?joinRequest=${target.id}`);
-      return;
-    }
-
-    const res = joinSharedRequest(requestId);
-    if (res.ok) {
+    } else {
       navigate(`/matching/${target.restaurantId}/${requestId}`);
     }
   };
@@ -226,7 +225,7 @@ export const HomePage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {RESTAURANTS.map((rest) => {
+          {restaurants.map((rest) => {
             const matchingCount = activeRequests.filter(
               (r) => r.restaurantId === rest.id
             ).length;
@@ -365,7 +364,7 @@ export const HomePage: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              {RESTAURANTS.map((rest) => {
+              {restaurants.map((rest) => {
                 const activeCount = activeRequests.filter(
                   (r) => r.restaurantId === rest.id
                 ).length;

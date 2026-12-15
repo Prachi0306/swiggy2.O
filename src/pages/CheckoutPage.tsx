@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -10,11 +10,8 @@ import {
   Smartphone,
   Sparkles,
 } from 'lucide-react';
-import { RESTAURANTS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { DeliveryStop, PaymentMethod } from '../types';
-import { calculateCostAllocation } from '../utils/costAllocation';
-import { evaluateRouteFeasibility } from '../utils/routeFeasibility';
 
 export const CheckoutPage: React.FC = () => {
   const { restaurantId } = useParams<{ restaurantId: string }>();
@@ -25,24 +22,28 @@ export const CheckoutPage: React.FC = () => {
   const navigate = useNavigate();
   const {
     profile,
+    restaurants,
     currentLocation,
     getCartItems,
     getCartSubtotal,
     requests,
+    myRequests,
     placeOrder,
   } = useApp();
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('UPI');
+  const [submitting, setSubmitting] = useState(false);
 
-  const restaurant = RESTAURANTS.find((r) => r.id === restaurantId);
+  const restaurant = restaurants.find((r) => r.id === restaurantId);
   const sharedReq = requestId
-    ? requests.find((r) => r.id === requestId)
+    ? requests.find((r) => r.id === requestId) ??
+      myRequests.find((r) => r.id === requestId)
     : undefined;
 
-  const sharedFeasibility =
-    restaurant && sharedReq
-      ? evaluateRouteFeasibility(restaurant, sharedReq.participants)
-      : { feasible: false };
+  // Authoritative backend feasibility and cost allocation checks
+  const isFeasible =
+    sharedReq?.feasibility?.feasible !== false &&
+    sharedReq?.costAllocation?.reconcilable !== false;
 
   const isSharedValid =
     mode === 'shared' &&
@@ -50,8 +51,12 @@ export const CheckoutPage: React.FC = () => {
     sharedReq !== undefined &&
     sharedReq.restaurantId === restaurant.id &&
     sharedReq.status === 'ready' &&
+    (sharedReq.lifecycleStage === 'ALL_PARTICIPANTS_READY' ||
+      sharedReq.lifecycleStage === 'INDIVIDUAL_CHECKOUT') &&
+    Boolean(sharedReq.hasUserCartReady) &&
+    !sharedReq.hasUserConfirmed &&
     sharedReq.remainingSeconds > 0 &&
-    sharedFeasibility.feasible &&
+    isFeasible &&
     sharedReq.participants.length >= sharedReq.minParticipants &&
     sharedReq.participants.some(
       (p) => p.id === profile.id || p.isCurrentUser
@@ -59,14 +64,9 @@ export const CheckoutPage: React.FC = () => {
 
   const isSharedBlocked = mode === 'shared' && !isSharedValid;
 
-  const allocation = useMemo(() => {
-    if (!restaurant || !sharedReq) return null;
-    return calculateCostAllocation(
-      restaurant.individualDeliveryFee,
-      sharedReq.participants,
-      profile.id
-    );
-  }, [profile.id, restaurant, sharedReq]);
+  const backendUserAlloc = sharedReq?.costAllocation?.allocations.find(
+    (a) => a.userId === profile.id
+  );
 
   if (!restaurant) {
     return (
@@ -114,7 +114,7 @@ export const CheckoutPage: React.FC = () => {
         <p className="text-sm text-[#686868]">
           {alreadyConfirmed
             ? 'Your separate order has already been placed. View its live delivery status in My Orders.'
-            : `Minimum threshold (2 students), active window, and feasible route are required before confirming a shared order. Your ${restaurant.name} cart is safe.`}
+            : `Every participant must add items and click Confirm My Order before individual billing unlocks. Your ${restaurant.name} cart is safe.`}
         </p>
         <div className="flex flex-wrap justify-center gap-3">
           {alreadyConfirmed ? (
@@ -148,55 +148,66 @@ export const CheckoutPage: React.FC = () => {
   }
 
   const deliveryFee =
-    isSharedValid && allocation
-      ? allocation.userAllocatedCost
+    isSharedValid && backendUserAlloc
+      ? backendUserAlloc.allocatedDeliveryFee
+      : isSharedValid && sharedReq?.costAllocation
+      ? sharedReq.costAllocation.userAllocatedCost
       : restaurant.individualDeliveryFee;
   const totalAmount = subtotal + deliveryFee;
   const saving =
-    isSharedValid && allocation ? allocation.userEstimatedSaving : 0;
+    isSharedValid && backendUserAlloc
+      ? backendUserAlloc.estimatedSaving
+      : isSharedValid && sharedReq?.costAllocation
+      ? sharedReq.costAllocation.userEstimatedSaving
+      : 0;
 
-  const handleConfirmAndPay = () => {
-    const stops: DeliveryStop[] = isSharedValid && sharedReq
-      ? sharedReq.participants.map((p, index) => ({
-          id: `stop-${p.id}`,
-          label: p.isCurrentUser
-            ? `Your Drop-off (${currentLocation.clusterName})`
-            : `Nearby Stop #${index + 1} (${p.trustGroup})`,
-          areaLabel: p.isCurrentUser ? currentLocation.name : p.approximateZone,
-          isCurrentUser: Boolean(p.isCurrentUser),
-          completed: false,
-          etaMinutes: 24 + index * 5,
-          coords: p.coords,
-        }))
-      : [
-          {
-            id: 'stop-solo',
-            label: `Your Drop-off (${currentLocation.clusterName})`,
-            areaLabel: currentLocation.name,
-            isCurrentUser: true,
+  const handleConfirmAndPay = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const stops: DeliveryStop[] = isSharedValid && sharedReq
+        ? sharedReq.participants.map((p, index) => ({
+            id: `stop-${p.id}`,
+            label: p.isCurrentUser
+              ? `Your Drop-off (${currentLocation.clusterName})`
+              : `Nearby Stop #${index + 1} (${p.trustGroup})`,
+            areaLabel: p.isCurrentUser ? currentLocation.name : p.approximateZone,
+            isCurrentUser: Boolean(p.isCurrentUser),
             completed: false,
-            etaMinutes: restaurant.deliveryTimeMin,
-            coords: currentLocation.coords,
-          },
-        ];
+            etaMinutes: 24 + index * 5,
+            coords: p.coords,
+          }))
+        : [
+            {
+              id: 'stop-solo',
+              label: `Your Drop-off (${currentLocation.clusterName})`,
+              areaLabel: currentLocation.name,
+              isCurrentUser: true,
+              completed: false,
+              etaMinutes: restaurant.deliveryTimeMin,
+              coords: currentLocation.coords,
+            },
+          ];
 
-    // Order peers before current user if multiple stops so multi-stop progress is clear
-    const orderedStops = isSharedValid
-      ? [...stops.filter((s) => !s.isCurrentUser), ...stops.filter((s) => s.isCurrentUser)]
-      : stops;
+      const orderedStops = isSharedValid
+        ? [...stops.filter((s) => !s.isCurrentUser), ...stops.filter((s) => s.isCurrentUser)]
+        : stops;
 
-    const order = placeOrder({
-      restaurantId: restaurant.id,
-      isShared: isSharedValid,
-      sharedRequestId: isSharedValid ? sharedReq?.id : undefined,
-      paymentMethod,
-      chargedDeliveryFee: deliveryFee,
-      participantCount: isSharedValid && sharedReq ? sharedReq.participants.length : 1,
-      stops: orderedStops,
-    });
+      const order = await placeOrder({
+        restaurantId: restaurant.id,
+        isShared: isSharedValid,
+        sharedRequestId: isSharedValid ? sharedReq?.id : undefined,
+        paymentMethod,
+        chargedDeliveryFee: deliveryFee,
+        participantCount: isSharedValid && sharedReq ? sharedReq.participants.length : 1,
+        stops: orderedStops,
+      });
 
-    if (order) {
-      navigate(`/tracking/${order.id}`);
+      if (order) {
+        navigate(`/tracking/${order.id}`);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -394,10 +405,13 @@ export const CheckoutPage: React.FC = () => {
 
           <button
             type="button"
-            onClick={handleConfirmAndPay}
-            className="w-full py-3.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-extrabold transition-colors shadow-sm"
+            disabled={submitting}
+            onClick={() => void handleConfirmAndPay()}
+            className="w-full py-3.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white text-sm font-extrabold transition-colors shadow-sm"
           >
-            Place My Separate Order · ₹{totalAmount}
+            {submitting
+              ? 'Confirming Order...'
+              : `Place My Separate Order · ₹${totalAmount}`}
           </button>
 
           <p className="text-[11px] text-[#686868] text-center">

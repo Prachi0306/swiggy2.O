@@ -1,30 +1,37 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
-  INITIAL_ORDERS,
   INITIAL_STUDENT_PROFILE,
+  MENU_ITEMS,
   RESTAURANTS,
-  SAMPLE_PEERS,
   STUDENT_LOCATIONS,
-  createInitialSharedRequests,
 } from '../data/mockData';
+import { apiClient } from '../services/api';
 import {
   CartItem,
   DeliveryStop,
+  DemoPersona,
   MatchingPreference,
   MatchingWindowMinutes,
   MenuItem,
   Order,
-  ParticipantInfo,
   PaymentMethod,
+  Restaurant,
   SharedRequest,
   StudentLocation,
   StudentProfile,
   ToastMessage,
 } from '../types';
-import { buildUserParticipant } from '../utils/matchingEngine';
-import { evaluateRouteFeasibility } from '../utils/routeFeasibility';
 
-const STORAGE_KEY = 'nsd_demo_state_v1';
+const SESSION_USER_KEY = 'nsd_session_user_id';
+const POLL_INTERVAL_MS = 2500;
 
 interface NotificationItem {
   id: string;
@@ -34,30 +41,32 @@ interface NotificationItem {
   read: boolean;
 }
 
-interface PersistedState {
-  profile: StudentProfile;
-  customLocationLabel: string;
-  carts: Record<string, CartItem[]>;
-  requests: SharedRequest[];
-  activeRequestId: string | null;
-  orders: Order[];
-  notifications: NotificationItem[];
-}
+export type ConnectionStatus = 'loading' | 'connected' | 'error';
 
 interface AppContextValue {
+  currentUserId: string;
+  demoPersonas: DemoPersona[];
   profile: StudentProfile;
   locations: StudentLocation[];
+  restaurants: Restaurant[];
+  menuItems: MenuItem[];
   currentLocation: StudentLocation;
   customLocationLabel: string;
   carts: Record<string, CartItem[]>;
   requests: SharedRequest[];
+  myRequests: SharedRequest[];
   activeRequestId: string | null;
   orders: Order[];
   notifications: NotificationItem[];
   toasts: ToastMessage[];
+  connectionStatus: ConnectionStatus;
+  connectionError: string | null;
+  isPolling: boolean;
+  switchPersona: (userId: string) => Promise<void>;
+  refreshAll: () => Promise<void>;
   setActiveRequestId: (id: string | null) => void;
-  updateLocation: (locationId: string, customLabel?: string) => void;
-  updateProfile: (patch: Partial<StudentProfile>) => void;
+  updateLocation: (locationId: string, customLabel?: string) => Promise<void>;
+  updateProfile: (patch: Partial<StudentProfile>) => Promise<void>;
   addToCart: (restaurantId: string, item: MenuItem) => void;
   updateCartQuantity: (restaurantId: string, itemId: string, delta: number) => void;
   clearCart: (restaurantId: string) => void;
@@ -74,16 +83,17 @@ interface AppContextValue {
     restaurantId: string;
     matchingWindowMinutes: MatchingWindowMinutes;
     matchingPreference: MatchingPreference;
-  }) => SharedRequest | null;
-  joinSharedRequest: (requestId: string) => { ok: boolean; error?: string };
-  leaveSharedRequest: (requestId: string) => void;
+  }) => Promise<SharedRequest | null>;
+  joinSharedRequest: (requestId: string) => Promise<{ ok: boolean; error?: string }>;
+  leaveSharedRequest: (requestId: string) => Promise<void>;
+  confirmReady: (requestId: string) => Promise<{ ok: boolean; error?: string }>;
   simulatePeerJoin: (
     requestId: string,
     mode: 'trusted' | 'nearby' | 'far_outlier'
-  ) => void;
-  simulatePeerLeave: (requestId: string) => void;
-  simulateRequestExpire: (requestId: string) => void;
-  retryMatching: (requestId: string) => void;
+  ) => Promise<void>;
+  simulatePeerLeave: (requestId: string) => Promise<void>;
+  simulateRequestExpire: (requestId: string) => Promise<void>;
+  retryMatching: (requestId: string) => Promise<void>;
   placeOrder: (params: {
     restaurantId: string;
     isShared: boolean;
@@ -92,105 +102,84 @@ interface AppContextValue {
     chargedDeliveryFee: number;
     participantCount: number;
     stops: DeliveryStop[];
-  }) => Order | null;
-  advanceOrderTracking: (orderId: string) => void;
+  }) => Promise<Order | null>;
+  advanceOrderTracking: (orderId: string) => Promise<void>;
   markNotificationsRead: () => void;
   showToast: (toast: Omit<ToastMessage, 'id'>) => void;
   dismissToast: (id: string) => void;
-  resetDemo: () => void;
+  resetDemo: () => Promise<void>;
+  refreshDemoSamples: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
-function computeInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+function getInitialSessionUserId(): string {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const paramUser = params.get('user')?.toLowerCase();
+    if (paramUser === 'rohan' || paramUser === 'user-rohan') {
+      sessionStorage.setItem(SESSION_USER_KEY, 'user-rohan');
+      return 'user-rohan';
+    }
+    if (paramUser === 'aarav' || paramUser === 'user-aarav') {
+      sessionStorage.setItem(SESSION_USER_KEY, 'user-aarav');
+      return 'user-aarav';
+    }
+    if (paramUser === 'prachi' || paramUser === 'user-prachi') {
+      sessionStorage.setItem(SESSION_USER_KEY, 'user-prachi');
+      return 'user-prachi';
+    }
+
+    const stored = sessionStorage.getItem(SESSION_USER_KEY);
+    if (stored) return stored;
+    sessionStorage.setItem(SESSION_USER_KEY, 'user-prachi');
+  } catch {
+    // Ignore sessionStorage restrictions
+  }
+  return 'user-prachi';
 }
 
-function getInitialState(): PersistedState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as PersistedState;
-      if (parsed && parsed.profile && Array.isArray(parsed.requests)) {
-        // Migrate legacy default name if carried over from an earlier session
-        const normalizedName =
-          parsed.profile.name === 'Ananya Deshmukh'
-            ? INITIAL_STUDENT_PROFILE.name
-            : parsed.profile.name;
-        const normalizedInitials = computeInitials(normalizedName);
-
-        const syncedRequests = parsed.requests.map((req) => ({
-          ...req,
-          creatorName:
-            req.creatorId === parsed.profile.id ? normalizedName : req.creatorName,
-          participants: req.participants.map((p) =>
-            p.id === parsed.profile.id || p.isCurrentUser
-              ? {
-                  ...p,
-                  name: normalizedName,
-                  initials: normalizedInitials,
-                  isCurrentUser: true,
-                }
-              : p
-          ),
-        }));
-
-        return {
-          ...parsed,
-          profile: {
-            ...parsed.profile,
-            name: normalizedName,
-            initials: normalizedInitials,
-          },
-          requests: syncedRequests,
-        };
-      }
-    }
-  } catch {
-    // Fall back to clean default state if storage is malformed
-  }
-
+function mapPersonaToLocation(persona: DemoPersona): StudentLocation {
+  const matched = STUDENT_LOCATIONS.find((loc) =>
+    persona.accommodationCluster.toLowerCase().includes(loc.clusterName.split(' ')[0].toLowerCase())
+  );
+  if (matched) return matched;
   return {
-    profile: INITIAL_STUDENT_PROFILE,
-    customLocationLabel: STUDENT_LOCATIONS[0].name,
-    carts: {},
-    requests: createInitialSharedRequests(),
-    activeRequestId: null,
-    orders: INITIAL_ORDERS,
-    notifications: [
-      {
-        id: 'notif-1',
-        title: "McDonald's request nearby",
-        message: 'Aarav Sharma (Same PG) is looking to share McDonald’s delivery (~0.4 km).',
-        time: '2m ago',
-        read: false,
-      },
-      {
-        id: 'notif-2',
-        title: 'Yesterday’s shared trip saved ₹21',
-        message: 'Your Domino’s order was delivered in a 2-stop trip on Kolar Rd.',
-        time: '1d ago',
-        read: true,
-      },
-    ],
+    id: `loc-${persona.id}`,
+    name: persona.accommodationCluster,
+    clusterName: persona.accommodationCluster,
+    accommodationType: 'pg',
+    accommodationLabel: persona.accommodationLabel,
+    radiusLabel: 'Within 2.5 km cluster',
+    coords: persona.coords,
   };
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<PersistedState>(getInitialState);
+  const [currentUserId, setCurrentUserId] = useState<string>(getInitialSessionUserId);
+  const [demoPersonas, setDemoPersonas] = useState<DemoPersona[]>([]);
+  const [locations, setLocations] = useState<StudentLocation[]>(STUDENT_LOCATIONS);
+  const [restaurants, setRestaurants] = useState<Restaurant[]>(RESTAURANTS);
+  const [menuItems, setMenuItems] = useState<MenuItem[]>(MENU_ITEMS);
+  const [profile, setProfile] = useState<StudentProfile>(INITIAL_STUDENT_PROFILE);
+  const [customLocationLabel, setCustomLocationLabel] = useState<string>(
+    STUDENT_LOCATIONS[0].name
+  );
+  const [carts, setCarts] = useState<Record<string, CartItem[]>>({});
+  const cartsRef = useRef<Record<string, CartItem[]>>({});
+  const [requests, setRequests] = useState<SharedRequest[]>([]);
+  const [myRequests, setMyRequests] = useState<SharedRequest[]>([]);
+  const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [connectionStatus, setConnectionStatus] =
+    useState<ConnectionStatus>('loading');
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [isPolling, setIsPolling] = useState(false);
 
-  // Persist demo state across page refreshes
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [state]);
+  const userIdRef = useRef(currentUserId);
+  userIdRef.current = currentUserId;
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -207,193 +196,353 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [dismissToast]
   );
 
-  // Live countdown ticker for active shared requests
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      setState((prev) => {
-        let changed = false;
-        const nextRequests = prev.requests.map((req) => {
-          if (
-            (req.status === 'waiting' || req.status === 'ready') &&
-            req.remainingSeconds > 0
-          ) {
-            changed = true;
-            const nextSec = req.remainingSeconds - 1;
-            if (nextSec <= 0) {
-              return {
-                ...req,
-                remainingSeconds: 0,
-                status: 'expired' as const,
-              };
-            }
-            return { ...req, remainingSeconds: nextSec };
-          }
-          return req;
+  const loadForUser = useCallback(
+    async (userId: string, initialLoad = false) => {
+      if (initialLoad) {
+        setConnectionStatus('loading');
+      }
+      try {
+        const [boot, reqRes, myReqRes, ordRes] = await Promise.all([
+          apiClient.bootstrap(userId),
+          apiClient.listRequests(userId),
+          apiClient.listMyRequests(userId),
+          apiClient.listOrders(userId),
+        ]);
+
+        if (userIdRef.current !== userId) return;
+
+        setDemoPersonas(boot.users.filter((u) => u.isDemoPersona));
+        if (Array.isArray(boot.locations) && boot.locations.length > 0) {
+          setLocations(boot.locations);
+        }
+        setRestaurants(boot.restaurants);
+        setMenuItems(boot.menuItems);
+
+        const mappedLoc = mapPersonaToLocation(boot.currentUser);
+        setProfile({
+          id: boot.currentUser.id,
+          name: boot.currentUser.name,
+          initials: boot.currentUser.initials,
+          avatarColor: boot.currentUser.avatarColor,
+          locationId: boot.currentUser.locationId ?? mappedLoc.id,
+          accommodationLabel: boot.currentUser.accommodationCluster,
+          trustGroup: boot.currentUser.trustGroup,
+          defaultPreference: boot.currentUser.defaultPreference ?? 'trusted_first',
+          shareApproximateAreaOnly: boot.currentUser.shareApproximateAreaOnly ?? true,
+          hideExactFlatNumber: boot.currentUser.hideExactFlatNumber ?? true,
         });
+        setCustomLocationLabel(boot.currentUser.accommodationCluster);
 
-        if (!changed) return prev;
-        return { ...prev, requests: nextRequests };
-      });
-    }, 1000);
+        // Convert backend cart map into CartItem[]
+        const menuMap = new Map(boot.menuItems.map((m) => [m.id, m]));
+        const nextCarts: Record<string, CartItem[]> = {};
+        for (const [restId, storedList] of Object.entries(boot.carts)) {
+          nextCarts[restId] = storedList
+            .map((entry) => {
+              const found = menuMap.get(entry.id);
+              const item: MenuItem = found ?? {
+                id: entry.id,
+                restaurantId: restId,
+                name: entry.name,
+                description: entry.description,
+                price: entry.price,
+                category: entry.category,
+                isVeg: entry.isVeg,
+                imageUrl: entry.imageUrl,
+              };
+              return { item, quantity: entry.quantity };
+            })
+            .filter((c) => c.quantity > 0);
+        }
 
-    return () => window.clearInterval(interval);
-  }, []);
-
-  const currentLocation = useMemo(() => {
-    return (
-      STUDENT_LOCATIONS.find((l) => l.id === state.profile.locationId) ??
-      STUDENT_LOCATIONS[0]
-    );
-  }, [state.profile.locationId]);
-
-  const setActiveRequestId = useCallback((id: string | null) => {
-    setState((prev) => ({ ...prev, activeRequestId: id }));
-  }, []);
-
-  const updateLocation = useCallback(
-    (locationId: string, customLabel?: string) => {
-      const found = STUDENT_LOCATIONS.find((l) => l.id === locationId) ?? STUDENT_LOCATIONS[0];
-      setState((prev) => ({
-        ...prev,
-        profile: {
-          ...prev.profile,
-          locationId: found.id,
-          accommodationLabel: `${found.clusterName} (${found.accommodationLabel})`,
-        },
-        customLocationLabel: customLabel?.trim() ? customLabel.trim() : found.name,
-      }));
-      showToast({
-        title: 'Location updated',
-        description: customLabel?.trim() ? customLabel.trim() : found.name,
-        type: 'info',
-      });
-    },
-    [showToast]
-  );
-
-  const updateProfile = useCallback(
-    (patch: Partial<StudentProfile>) => {
-      setState((prev) => {
-        const nextName =
-          patch.name !== undefined && patch.name.trim()
-            ? patch.name.trim()
-            : prev.profile.name;
-        const nextInitials =
-          patch.name !== undefined ? computeInitials(nextName) : prev.profile.initials;
-
-        const nextRequests = prev.requests.map((req) => ({
-          ...req,
-          creatorName:
-            req.creatorId === prev.profile.id ? nextName : req.creatorName,
-          participants: req.participants.map((p) =>
-            p.id === prev.profile.id || p.isCurrentUser
-              ? { ...p, name: nextName, initials: nextInitials, isCurrentUser: true }
-              : p
-          ),
-        }));
-
-        return {
-          ...prev,
-          profile: {
-            ...prev.profile,
-            ...patch,
-            name: nextName,
-            initials: nextInitials,
-          },
-          requests: nextRequests,
-        };
-      });
-      showToast({
-        title: 'Preferences saved',
-        type: 'success',
-      });
-    },
-    [showToast]
-  );
-
-  const addToCart = useCallback(
-    (restaurantId: string, item: MenuItem) => {
-      setState((prev) => {
-        const current = prev.carts[restaurantId] ?? [];
-        const existing = current.find((c) => c.item.id === item.id);
-        const updated = existing
-          ? current.map((c) =>
-              c.item.id === item.id ? { ...c, quantity: c.quantity + 1 } : c
-            )
-          : [...current, { item, quantity: 1 }];
-        return {
-          ...prev,
-          carts: { ...prev.carts, [restaurantId]: updated },
-        };
-      });
-      showToast({
-        title: `Added ${item.name}`,
-        description: 'Added to your separate personal cart.',
-        type: 'success',
-      });
-    },
-    [showToast]
-  );
-
-  const updateCartQuantity = useCallback(
-    (restaurantId: string, itemId: string, delta: number) => {
-      setState((prev) => {
-        const current = prev.carts[restaurantId] ?? [];
-        const updated = current
-          .map((c) =>
-            c.item.id === itemId ? { ...c, quantity: c.quantity + delta } : c
-          )
-          .filter((c) => c.quantity > 0);
-        return {
-          ...prev,
-          carts: { ...prev.carts, [restaurantId]: updated },
-        };
-      });
+        cartsRef.current = nextCarts;
+        setCarts(nextCarts);
+        setRequests(reqRes.requests);
+        setMyRequests(myReqRes.requests);
+        setOrders(ordRes.orders);
+        setConnectionStatus('connected');
+        setConnectionError(null);
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Unable to connect to the backend API.';
+        setConnectionStatus('error');
+        setConnectionError(message);
+      }
     },
     []
   );
 
-  const clearCart = useCallback((restaurantId: string) => {
-    setState((prev) => ({
-      ...prev,
-      carts: { ...prev.carts, [restaurantId]: [] },
-    }));
+  const pollUpdates = useCallback(async () => {
+    const uid = userIdRef.current;
+    setIsPolling(true);
+    try {
+      const [reqRes, myReqRes, ordRes] = await Promise.all([
+        apiClient.listRequests(uid),
+        apiClient.listMyRequests(uid),
+        apiClient.listOrders(uid),
+      ]);
+      if (userIdRef.current !== uid) return;
+
+      setRequests(reqRes.requests);
+      setMyRequests(myReqRes.requests);
+      setOrders(ordRes.orders);
+      setConnectionStatus('connected');
+      setConnectionError(null);
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Lost connection to backend API.';
+      setConnectionStatus('error');
+      setConnectionError(message);
+    } finally {
+      setIsPolling(false);
+    }
   }, []);
 
+  // Initial load on mount & whenever persona changes
+  useEffect(() => {
+    void loadForUser(currentUserId, true);
+  }, [currentUserId, loadForUser]);
+
+  // Poll backend every 2.5 seconds for multi-user updates
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void pollUpdates();
+    }, POLL_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [pollUpdates]);
+
+  // Smooth 1-second local countdown tick between polls
+  useEffect(() => {
+    const ticker = window.setInterval(() => {
+      setRequests((prev) =>
+        prev.map((r) =>
+          (r.status === 'waiting' || r.status === 'ready') && r.remainingSeconds > 0
+            ? { ...r, remainingSeconds: r.remainingSeconds - 1 }
+            : r
+        )
+      );
+    }, 1000);
+    return () => window.clearInterval(ticker);
+  }, []);
+
+  const switchPersona = useCallback(
+    async (userId: string) => {
+      try {
+        sessionStorage.setItem(SESSION_USER_KEY, userId);
+      } catch {
+        // Ignore sessionStorage errors
+      }
+      setActiveRequestId(null);
+      setCurrentUserId(userId);
+      const target = demoPersonas.find((u) => u.id === userId);
+      showToast({
+        title: `Switched demo user to ${target?.name ?? userId}`,
+        description: 'Session identity, cart, and orders are isolated to this browser tab.',
+        type: 'info',
+      });
+    },
+    [demoPersonas, showToast]
+  );
+
+  const refreshAll = useCallback(async () => {
+    await loadForUser(userIdRef.current, true);
+  }, [loadForUser]);
+
+  const currentLocation = useMemo(() => {
+    return (
+      locations.find((l) => l.id === profile.locationId) ?? {
+        id: profile.locationId,
+        name: customLocationLabel,
+        clusterName: profile.accommodationLabel,
+        accommodationType: 'pg' as const,
+        accommodationLabel: 'Student Accommodation',
+        radiusLabel: 'Within 2.5 km cluster',
+        coords: { x: 64, y: 66 },
+      }
+    );
+  }, [customLocationLabel, locations, profile.accommodationLabel, profile.locationId]);
+
+  const updateLocation = useCallback(
+    async (locationId: string, customLabel?: string) => {
+      try {
+        const { currentUser } = await apiClient.updateMyLocation(
+          userIdRef.current,
+          { locationId, customLabel }
+        );
+        setProfile((prev) => ({
+          ...prev,
+          locationId: currentUser.locationId ?? locationId,
+          accommodationLabel: currentUser.accommodationCluster,
+        }));
+        setCustomLocationLabel(currentUser.accommodationCluster);
+        await pollUpdates();
+        showToast({
+          title: 'Area updated & saved',
+          description: currentUser.accommodationCluster,
+          type: 'info',
+        });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Failed to save location.';
+        showToast({
+          title: 'Could not update area',
+          description: message,
+          type: 'error',
+        });
+      }
+    },
+    [pollUpdates, showToast]
+  );
+
+  const updateProfile = useCallback(
+    async (patch: Partial<StudentProfile>) => {
+      try {
+        const { currentUser } = await apiClient.updateMyPreferences(
+          userIdRef.current,
+          {
+            defaultPreference: patch.defaultPreference,
+            shareApproximateAreaOnly: patch.shareApproximateAreaOnly,
+            hideExactFlatNumber: patch.hideExactFlatNumber,
+          }
+        );
+        setProfile((prev) => ({
+          ...prev,
+          ...patch,
+          defaultPreference:
+            currentUser.defaultPreference ?? prev.defaultPreference,
+          shareApproximateAreaOnly:
+            currentUser.shareApproximateAreaOnly ?? prev.shareApproximateAreaOnly,
+          hideExactFlatNumber:
+            currentUser.hideExactFlatNumber ?? prev.hideExactFlatNumber,
+        }));
+        await pollUpdates();
+        showToast({
+          title: 'Preferences saved',
+          type: 'success',
+        });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Failed to save preferences.';
+        showToast({
+          title: 'Could not save preferences',
+          description: message,
+          type: 'error',
+        });
+      }
+    },
+    [pollUpdates, showToast]
+  );
+
+  const syncCartToServer = useCallback(
+    async (restaurantId: string, nextItems: CartItem[]) => {
+      try {
+        await apiClient.saveCart(
+          userIdRef.current,
+          restaurantId,
+          nextItems.map((c) => ({ itemId: c.item.id, quantity: c.quantity }))
+        );
+        await pollUpdates();
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Failed to persist cart to server.';
+        setConnectionStatus('error');
+        setConnectionError(message);
+        showToast({
+          title: 'Cart sync failed',
+          description: message,
+          type: 'error',
+        });
+      }
+    },
+    [pollUpdates, showToast]
+  );
+
+  const addToCart = useCallback(
+    (restaurantId: string, item: MenuItem) => {
+      const current = cartsRef.current[restaurantId] ?? [];
+      const existing = current.find((c) => c.item.id === item.id);
+      const nextForRest = existing
+        ? current.map((c) =>
+            c.item.id === item.id ? { ...c, quantity: c.quantity + 1 } : c
+          )
+        : [...current, { item, quantity: 1 }];
+      const nextCarts = { ...cartsRef.current, [restaurantId]: nextForRest };
+      cartsRef.current = nextCarts;
+      setCarts(nextCarts);
+      void syncCartToServer(restaurantId, nextForRest);
+      showToast({
+        title: `Added ${item.name}`,
+        description: `Saved to ${profile.name.split(' ')[0]}'s separate cart.`,
+        type: 'success',
+      });
+    },
+    [profile.name, showToast, syncCartToServer]
+  );
+
+  const updateCartQuantity = useCallback(
+    (restaurantId: string, itemId: string, delta: number) => {
+      const current = cartsRef.current[restaurantId] ?? [];
+      const nextForRest = current
+        .map((c) =>
+          c.item.id === itemId ? { ...c, quantity: c.quantity + delta } : c
+        )
+        .filter((c) => c.quantity > 0);
+      const nextCarts = { ...cartsRef.current, [restaurantId]: nextForRest };
+      cartsRef.current = nextCarts;
+      setCarts(nextCarts);
+      void syncCartToServer(restaurantId, nextForRest);
+    },
+    [syncCartToServer]
+  );
+
+  const clearCart = useCallback(
+    (restaurantId: string) => {
+      const nextCarts = { ...cartsRef.current, [restaurantId]: [] };
+      cartsRef.current = nextCarts;
+      setCarts(nextCarts);
+      void syncCartToServer(restaurantId, []);
+    },
+    [syncCartToServer]
+  );
+
   const getCartItems = useCallback(
-    (restaurantId: string) => state.carts[restaurantId] ?? [],
-    [state.carts]
+    (restaurantId: string) => carts[restaurantId] ?? [],
+    [carts]
   );
 
   const getCartSubtotal = useCallback(
     (restaurantId: string) =>
-      (state.carts[restaurantId] ?? []).reduce(
+      (carts[restaurantId] ?? []).reduce(
         (sum, c) => sum + c.item.price * c.quantity,
         0
       ),
-    [state.carts]
+    [carts]
   );
 
   const getCartItemCount = useCallback(
     (restaurantId?: string) => {
       if (restaurantId) {
-        return (state.carts[restaurantId] ?? []).reduce(
+        return (carts[restaurantId] ?? []).reduce(
           (sum, c) => sum + c.quantity,
           0
         );
       }
-      return Object.values(state.carts).reduce(
+      return Object.values(carts).reduce(
         (total, list) => total + list.reduce((s, c) => s + c.quantity, 0),
         0
       );
     },
-    [state.carts]
+    [carts]
   );
 
   const getActiveCartSummary = useCallback(() => {
-    for (const [restId, items] of Object.entries(state.carts)) {
+    for (const [restId, items] of Object.entries(carts)) {
       if (items.length > 0) {
-        const rest = RESTAURANTS.find((r) => r.id === restId);
+        const rest = restaurants.find((r) => r.id === restId);
         if (!rest) continue;
         return {
           restaurantId: restId,
@@ -404,372 +553,249 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
     return null;
-  }, [state.carts]);
+  }, [carts, restaurants]);
 
   const createSharedRequest = useCallback(
-    (params: {
+    async (params: {
       restaurantId: string;
       matchingWindowMinutes: MatchingWindowMinutes;
       matchingPreference: MatchingPreference;
-    }) => {
-      const restaurant = RESTAURANTS.find((r) => r.id === params.restaurantId);
-      if (!restaurant) return null;
-
-      const userParticipant = buildUserParticipant(
-        state.profile,
-        currentLocation,
-        restaurant
-      );
-
-      const newReq: SharedRequest = {
-        id: `req-${Date.now().toString().slice(-5)}`,
-        restaurantId: restaurant.id,
-        creatorId: state.profile.id,
-        creatorName: state.profile.name,
-        matchingWindowMinutes: params.matchingWindowMinutes,
-        matchingPreference: params.matchingPreference,
-        status: 'waiting',
-        createdAt: 'Just now',
-        remainingSeconds: params.matchingWindowMinutes * 60,
-        minParticipants: 2,
-        maxParticipants: 4,
-        participants: [userParticipant],
-        approximateArea: `${currentLocation.clusterName} (${currentLocation.radiusLabel})`,
-        isUserInvolved: true,
-      };
-
-      setState((prev) => ({
-        ...prev,
-        requests: [newReq, ...prev.requests],
-        activeRequestId: newReq.id,
-        notifications: [
+    }): Promise<SharedRequest | null> => {
+      try {
+        const { request } = await apiClient.createRequest(
+          userIdRef.current,
+          params
+        );
+        setActiveRequestId(request.id);
+        await pollUpdates();
+        setNotifications((prev) => [
           {
             id: `notif-${Date.now()}`,
-            title: `Shared request live for ${restaurant.name}`,
-            message: `Visible to nearby students for ${params.matchingWindowMinutes} minutes.`,
+            title: 'Shared request live',
+            message: `Discoverable to nearby students for ${params.matchingWindowMinutes} minutes.`,
             time: 'Just now',
             read: false,
           },
-          ...prev.notifications,
-        ],
-      }));
-
-      showToast({
-        title: 'Shared request created',
-        description: `Discoverable for ${params.matchingWindowMinutes} mins near ${currentLocation.clusterName}.`,
-        type: 'success',
-      });
-
-      return newReq;
+          ...prev,
+        ]);
+        showToast({
+          title: 'Shared request created',
+          description: `Live for ${params.matchingWindowMinutes} mins in SQLite database.`,
+          type: 'success',
+        });
+        return request;
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Failed to create request.';
+        showToast({
+          title: 'Could not create request',
+          description: message,
+          type: 'error',
+        });
+        return null;
+      }
     },
-    [currentLocation, showToast, state.profile]
+    [pollUpdates, showToast]
   );
 
   const joinSharedRequest = useCallback(
-    (requestId: string): { ok: boolean; error?: string } => {
-      const target = state.requests.find((r) => r.id === requestId);
-      if (!target) return { ok: false, error: 'Request not found.' };
-
-      const restaurant = RESTAURANTS.find((r) => r.id === target.restaurantId);
-      if (!restaurant) return { ok: false, error: 'Restaurant unavailable.' };
-
-      if (target.status === 'expired' || target.remainingSeconds <= 0) {
-        return { ok: false, error: 'This request window has expired.' };
-      }
-      if (target.status === 'cancelled' || target.status === 'confirmed') {
-        return { ok: false, error: 'This request is no longer open to join.' };
-      }
-
-      const alreadyMember = target.participants.some(
-        (p) => p.id === state.profile.id
-      );
-      if (alreadyMember) {
-        setState((prev) => ({ ...prev, activeRequestId: requestId }));
-        return { ok: true };
-      }
-
-      if (target.participants.length >= target.maxParticipants) {
-        return { ok: false, error: 'This request is already full (4/4 students).' };
-      }
-
-      const userParticipant = buildUserParticipant(
-        state.profile,
-        currentLocation,
-        restaurant
-      );
-      const nextParticipants = [...target.participants, userParticipant];
-      const feasibility = evaluateRouteFeasibility(restaurant, nextParticipants);
-
-      if (!feasibility.feasible) {
-        setState((prev) => ({
-          ...prev,
-          activeRequestId: requestId,
-          requests: prev.requests.map((r) =>
-            r.id === requestId
-              ? {
-                  ...r,
-                  participants: nextParticipants,
-                  isUserInvolved: true,
-                  status: 'infeasible',
-                  infeasibleReason: feasibility.reason,
-                }
-              : r
-          ),
-        }));
+    async (requestId: string): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const { request } = await apiClient.joinRequest(
+          userIdRef.current,
+          requestId
+        );
+        setActiveRequestId(request.id);
+        await pollUpdates();
         showToast({
-          title: 'Route not feasible',
-          description: feasibility.reason,
+          title: 'Joined shared request',
+          description:
+            request.status === 'ready'
+              ? 'Minimum threshold met — you can now proceed to separate billing.'
+              : 'Added to shared delivery window.',
+          type: 'success',
+        });
+        return { ok: true };
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Unable to join request.';
+        showToast({
+          title: 'Cannot join request',
+          description: message,
           type: 'warning',
         });
-        return { ok: false, error: feasibility.reason };
+        await pollUpdates();
+        return { ok: false, error: message };
       }
-
-      const nextStatus =
-        nextParticipants.length >= target.minParticipants ? 'ready' : 'waiting';
-
-      setState((prev) => ({
-        ...prev,
-        activeRequestId: requestId,
-        requests: prev.requests.map((r) =>
-          r.id === requestId
-            ? {
-                ...r,
-                participants: nextParticipants,
-                isUserInvolved: true,
-                status: nextStatus,
-                infeasibleReason: undefined,
-              }
-            : r
-        ),
-      }));
-
-      showToast({
-        title: `Joined ${restaurant.name} request`,
-        description:
-          nextStatus === 'ready'
-            ? 'Minimum threshold reached — ready to confirm your own order.'
-            : 'Added to shared delivery window.',
-        type: 'success',
-      });
-
-      return { ok: true };
     },
-    [currentLocation, showToast, state.profile, state.requests]
+    [pollUpdates, showToast]
   );
 
   const leaveSharedRequest = useCallback(
-    (requestId: string) => {
-      setState((prev) => {
-        const nextRequests = prev.requests.map((req) => {
-          if (req.id !== requestId) return req;
-          const remaining = req.participants.filter(
-            (p) => p.id !== prev.profile.id
-          );
-          if (remaining.length === 0 || req.creatorId === prev.profile.id) {
-            return {
-              ...req,
-              participants: remaining,
-              isUserInvolved: false,
-              status: 'cancelled' as const,
-            };
-          }
-          return {
-            ...req,
-            participants: remaining,
-            isUserInvolved: false,
-            status:
-              remaining.length >= req.minParticipants
-                ? ('ready' as const)
-                : ('waiting' as const),
-          };
+    async (requestId: string) => {
+      try {
+        await apiClient.leaveRequest(userIdRef.current, requestId);
+        if (activeRequestId === requestId) {
+          setActiveRequestId(null);
+        }
+        await pollUpdates();
+        showToast({
+          title: 'Left shared request',
+          description: 'Remaining participants and delivery shares recalculated.',
+          type: 'info',
         });
-
-        return {
-          ...prev,
-          requests: nextRequests,
-          activeRequestId:
-            prev.activeRequestId === requestId ? null : prev.activeRequestId,
-        };
-      });
-
-      showToast({
-        title: 'Shared request cancelled',
-        description: 'Your cart items are preserved if you want to order solo.',
-        type: 'info',
-      });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Unable to leave request.';
+        showToast({
+          title: 'Action failed',
+          description: message,
+          type: 'error',
+        });
+      }
     },
-    [showToast]
+    [activeRequestId, pollUpdates, showToast]
+  );
+
+  const confirmReady = useCallback(
+    async (requestId: string): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const { request } = await apiClient.confirmParticipantReady(
+          userIdRef.current,
+          requestId
+        );
+        await pollUpdates();
+        const stage = request.lifecycleStage;
+        showToast({
+          title:
+            stage === 'ALL_PARTICIPANTS_READY'
+              ? 'Everyone is Ready!'
+              : 'Your order is marked Ready',
+          description:
+            stage === 'ALL_PARTICIPANTS_READY'
+              ? 'All participants confirmed. You can proceed to billing.'
+              : 'Waiting for remaining participant(s) to confirm.',
+          type: 'success',
+        });
+        return { ok: true };
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Unable to confirm order readiness.';
+        showToast({
+          title: 'Confirmation failed',
+          description: message,
+          type: 'warning',
+        });
+        await pollUpdates();
+        return { ok: false, error: message };
+      }
+    },
+    [pollUpdates, showToast]
   );
 
   const simulatePeerJoin = useCallback(
-    (requestId: string, mode: 'trusted' | 'nearby' | 'far_outlier') => {
-      setState((prev) => {
-        const target = prev.requests.find((r) => r.id === requestId);
-        if (!target) return prev;
-        const restaurant = RESTAURANTS.find((r) => r.id === target.restaurantId);
-        if (!restaurant) return prev;
-
-        if (target.participants.length >= target.maxParticipants) {
-          return prev;
-        }
-
-        const existingIds = new Set(target.participants.map((p) => p.id));
-        let candidate: ParticipantInfo | undefined;
-
-        if (mode === 'far_outlier') {
-          candidate = {
-            ...SAMPLE_PEERS.kabirFar,
-            soloDeliveryFee: restaurant.individualDeliveryFee,
-          };
-        } else if (mode === 'trusted') {
-          const trustedOrder = [SAMPLE_PEERS.aarav, SAMPLE_PEERS.rohan, SAMPLE_PEERS.sneha];
-          candidate = trustedOrder.find((p) => !existingIds.has(p.id));
-        } else {
-          const nearbyOrder = [SAMPLE_PEERS.priya, SAMPLE_PEERS.rohan, SAMPLE_PEERS.aarav];
-          candidate = nearbyOrder.find((p) => !existingIds.has(p.id));
-        }
-
-        if (!candidate || existingIds.has(candidate.id)) return prev;
-
-        const peerWithFee: ParticipantInfo = {
-          ...candidate,
-          soloDeliveryFee: restaurant.individualDeliveryFee,
-        };
-
-        const nextParticipants = [...target.participants, peerWithFee];
-        const feasibility = evaluateRouteFeasibility(restaurant, nextParticipants);
-
-        const nextRequests = prev.requests.map((r) => {
-          if (r.id !== requestId) return r;
-          if (!feasibility.feasible) {
-            return {
-              ...r,
-              participants: nextParticipants,
-              status: 'infeasible' as const,
-              infeasibleReason: feasibility.reason,
-            };
-          }
-          return {
-            ...r,
-            participants: nextParticipants,
-            status:
-              nextParticipants.length >= r.minParticipants
-                ? ('ready' as const)
-                : ('waiting' as const),
-            infeasibleReason: undefined,
-          };
+    async (
+      requestId: string,
+      mode: 'trusted' | 'nearby' | 'far_outlier'
+    ) => {
+      const targetUserId =
+        mode === 'trusted'
+          ? 'user-aarav'
+          : mode === 'nearby'
+          ? 'user-priya'
+          : 'user-kabir';
+      const actor =
+        targetUserId === userIdRef.current && mode === 'trusted'
+          ? 'user-rohan'
+          : targetUserId;
+      try {
+        await apiClient.joinRequest(actor, requestId);
+        await pollUpdates();
+        showToast({
+          title: 'Peer joined request',
+          description: 'Database updated and delivery costs recalculated.',
+          type: 'success',
         });
-
-        return {
-          ...prev,
-          requests: nextRequests,
-          notifications: [
-            {
-              id: `notif-${Date.now()}`,
-              title: feasibility.feasible
-                ? `${peerWithFee.name} joined your ${restaurant.name} request`
-                : `Route check failed with ${peerWithFee.name}`,
-              message: feasibility.feasible
-                ? `${peerWithFee.trustGroup} • Estimated savings updated.`
-                : feasibility.reason || 'Destinations cannot be combined.',
-              time: 'Just now',
-              read: false,
-            },
-            ...prev.notifications,
-          ],
-        };
-      });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Peer join rejected by backend.';
+        showToast({
+          title: 'Peer join rejected',
+          description: message,
+          type: 'warning',
+        });
+      }
     },
-    []
+    [pollUpdates, showToast]
   );
 
   const simulatePeerLeave = useCallback(
-    (requestId: string) => {
-      setState((prev) => {
-        const nextRequests = prev.requests.map((req) => {
-          if (req.id !== requestId) return req;
-          const nonUserPeers = req.participants.filter((p) => !p.isCurrentUser);
-          if (nonUserPeers.length === 0) return req;
-          const removed = nonUserPeers[nonUserPeers.length - 1];
-          const remaining = req.participants.filter((p) => p.id !== removed.id);
-          const restaurant = RESTAURANTS.find((r) => r.id === req.restaurantId);
-          const feasibility = restaurant
-            ? evaluateRouteFeasibility(restaurant, remaining)
-            : { feasible: true };
-
-          return {
-            ...req,
-            participants: remaining,
-            status: !feasibility.feasible
-              ? ('infeasible' as const)
-              : remaining.length >= req.minParticipants
-              ? ('ready' as const)
-              : ('waiting' as const),
-            infeasibleReason: feasibility.feasible ? undefined : req.infeasibleReason,
-          };
+    async (requestId: string) => {
+      const req =
+        requests.find((r) => r.id === requestId) ??
+        myRequests.find((r) => r.id === requestId);
+      const nonUser = req?.participants.filter((p) => !p.isCurrentUser && !p.hasConfirmed);
+      const targetPeer = nonUser?.[nonUser.length - 1];
+      if (!targetPeer) return;
+      try {
+        await apiClient.leaveRequest(targetPeer.id, requestId);
+        await pollUpdates();
+        showToast({
+          title: `${targetPeer.name} left the request`,
+          description: 'Cost shares recalculated cleanly.',
+          type: 'warning',
         });
-        return { ...prev, requests: nextRequests };
-      });
-      showToast({
-        title: 'A participant left before confirmation',
-        description: 'Participant count and estimated cost share recalculated.',
-        type: 'warning',
-      });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Could not remove peer.';
+        showToast({ title: 'Error', description: message, type: 'error' });
+      }
     },
-    [showToast]
+    [myRequests, pollUpdates, requests, showToast]
   );
 
   const simulateRequestExpire = useCallback(
-    (requestId: string) => {
-      setState((prev) => ({
-        ...prev,
-        requests: prev.requests.map((r) =>
-          r.id === requestId
-            ? { ...r, remainingSeconds: 0, status: 'expired' as const }
-            : r
-        ),
-      }));
-      showToast({
-        title: 'Matching window expired',
-        description: 'No compatible group confirmed in time. Solo fallback ready.',
-        type: 'warning',
-      });
+    async (requestId: string) => {
+      try {
+        await apiClient.expireRequestDemo(userIdRef.current, requestId);
+        await pollUpdates();
+        showToast({
+          title: 'Matching window expired',
+          description: 'Solo Order Fallback is now active.',
+          type: 'warning',
+        });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Failed to expire request.';
+        showToast({ title: 'Error', description: message, type: 'error' });
+      }
     },
-    [showToast]
+    [pollUpdates, showToast]
   );
 
   const retryMatching = useCallback(
-    (requestId: string) => {
-      setState((prev) => ({
-        ...prev,
-        requests: prev.requests.map((r) => {
-          if (r.id !== requestId) return r;
-          // Keep current user + only nearby feasible peers (exclude far outlier)
-          const cleanPeers = r.participants.filter(
-            (p) => p.id !== SAMPLE_PEERS.kabirFar.id
-          );
-          const status =
-            cleanPeers.length >= r.minParticipants ? ('ready' as const) : ('waiting' as const);
-          return {
-            ...r,
-            participants: cleanPeers,
-            remainingSeconds: r.matchingWindowMinutes * 60,
-            status,
-            infeasibleReason: undefined,
-          };
-        }),
-      }));
-      showToast({
-        title: 'Matching restarted',
-        description: 'Searching nearby feasible clusters again.',
-        type: 'info',
-      });
+    async (requestId: string) => {
+      try {
+        await apiClient.retryRequest(userIdRef.current, requestId);
+        await pollUpdates();
+        showToast({
+          title: 'Matching restarted',
+          description: 'Matching window refreshed.',
+          type: 'info',
+        });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Could not retry matching.';
+        showToast({ title: 'Error', description: message, type: 'error' });
+      }
     },
-    [showToast]
+    [pollUpdates, showToast]
   );
 
   const placeOrder = useCallback(
-    (params: {
+    async (params: {
       restaurantId: string;
       isShared: boolean;
       sharedRequestId?: string;
@@ -777,176 +803,127 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       chargedDeliveryFee: number;
       participantCount: number;
       stops: DeliveryStop[];
-    }): Order | null => {
-      const restaurant = RESTAURANTS.find((r) => r.id === params.restaurantId);
-      if (!restaurant) return null;
-
-      const cartItems = state.carts[params.restaurantId] ?? [];
-      if (cartItems.length === 0) return null;
-
-      const foodSubtotal = cartItems.reduce(
-        (sum, c) => sum + c.item.price * c.quantity,
-        0
-      );
-      const chargedFee = Math.max(0, Math.round(params.chargedDeliveryFee));
-      const soloFee = restaurant.individualDeliveryFee;
-      const savings = params.isShared ? Math.max(0, soloFee - chargedFee) : 0;
-
-      const order: Order = {
-        id: `ORD-${Math.floor(10000 + Math.random() * 89999)}`,
-        restaurantId: restaurant.id,
-        restaurantName: restaurant.name,
-        restaurantArea: restaurant.areaName,
-        restaurantCoords: restaurant.coords,
-        isShared: params.isShared,
-        sharedRequestId: params.sharedRequestId,
-        tripId: params.isShared
-          ? `TRIP-${Math.floor(1000 + Math.random() * 8999)}`
-          : undefined,
-        deliveryPartnerName: params.isShared ? 'Rakesh Yadav' : 'Manoj Verma',
-        deliveryPartnerPhoneMasked: '+91 97••• ••208',
-        items: cartItems.map((c) => ({
-          id: c.item.id,
-          name: c.item.name,
-          price: c.item.price,
-          quantity: c.quantity,
-          isVeg: c.item.isVeg,
-        })),
-        foodSubtotal,
-        soloDeliveryFee: soloFee,
-        chargedDeliveryFee: chargedFee,
-        savings,
-        totalAmount: foodSubtotal + chargedFee,
-        paymentMethod: params.paymentMethod,
-        paymentStatus:
-          params.paymentMethod === 'Cash on Delivery'
-            ? 'COD Pending (Demo)'
-            : 'Paid (Demo)',
-        createdAt: 'Just now',
-        trackingStageIndex: 0,
-        stops: params.stops,
-        participantCount: params.participantCount,
-      };
-
-      setState((prev) => ({
-        ...prev,
-        carts: { ...prev.carts, [params.restaurantId]: [] },
-        orders: [order, ...prev.orders],
-        requests: params.sharedRequestId
-          ? prev.requests.map((r) =>
-              r.id === params.sharedRequestId
-                ? {
-                    ...r,
-                    status: 'confirmed' as const,
-                    participants: r.participants.map((p) =>
-                      p.isCurrentUser
-                        ? { ...p, hasConfirmed: true, paymentStatus: 'Paid (Demo)' }
-                        : p
-                    ),
-                  }
-                : r
-            )
-          : prev.requests,
-        notifications: [
+    }): Promise<Order | null> => {
+      try {
+        const { order } = await apiClient.createOrder(userIdRef.current, {
+          restaurantId: params.restaurantId,
+          isShared: params.isShared,
+          sharedRequestId: params.sharedRequestId,
+          paymentMethod: params.paymentMethod,
+        });
+        const nextCarts = { ...cartsRef.current, [params.restaurantId]: [] };
+        cartsRef.current = nextCarts;
+        setCarts(nextCarts);
+        await pollUpdates();
+        setNotifications((prev) => [
           {
             id: `notif-${Date.now()}`,
             title: `Order ${order.id} confirmed`,
-            message: params.isShared
-              ? `Coordinated trip ${order.tripId} active. Separate food & payment.`
-              : `Solo order placed with ${restaurant.name}.`,
+            message: order.isShared
+              ? `Trip ${order.tripId} active. Separate food & payment.`
+              : `Solo order placed with ${order.restaurantName}.`,
             time: 'Just now',
             read: false,
           },
-          ...prev.notifications,
-        ],
-      }));
-
-      showToast({
-        title: 'Order confirmed (Demo)',
-        description: params.isShared
-          ? `Trip ${order.tripId} assigned — estimated saving ₹${savings}.`
-          : `Solo order with ${restaurant.name} placed.`,
-        type: 'success',
-      });
-
-      return order;
+          ...prev,
+        ]);
+        showToast({
+          title: 'Order confirmed (Demo)',
+          description: order.isShared
+            ? `Trip ${order.tripId} assigned — saving ₹${order.savings}.`
+            : `Solo order with ${order.restaurantName} placed.`,
+          type: 'success',
+        });
+        return order;
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Order confirmation failed.';
+        showToast({
+          title: 'Order not confirmed',
+          description: message,
+          type: 'error',
+        });
+        await pollUpdates();
+        return null;
+      }
     },
-    [showToast, state.carts]
+    [pollUpdates, showToast]
   );
 
-  const advanceOrderTracking = useCallback((orderId: string) => {
-    setState((prev) => ({
-      ...prev,
-      orders: prev.orders.map((ord) => {
-        if (ord.id !== orderId) return ord;
-        const maxStage = ord.isShared ? 6 : 4;
-        const nextStage = Math.min(maxStage, ord.trackingStageIndex + 1);
-        const updatedStops = ord.stops.map((stop, idx) => {
-          if (!ord.isShared) {
-            return nextStage >= 4 ? { ...stop, completed: true } : stop;
-          }
-          // Stage 4: first nearby stop completed, Stage 5: user stop in progress, Stage 6: all completed
-          if (nextStage >= 6) return { ...stop, completed: true };
-          if (nextStage === 5 && !stop.isCurrentUser && idx === 0) {
-            return { ...stop, completed: true };
-          }
-          return stop;
-        });
-        return {
-          ...ord,
-          trackingStageIndex: nextStage,
-          stops: updatedStops,
-        };
-      }),
-    }));
-  }, []);
+  const advanceOrderTracking = useCallback(
+    async (orderId: string) => {
+      try {
+        const { order } = await apiClient.advanceOrder(userIdRef.current, orderId);
+        setOrders((prev) => prev.map((o) => (o.id === orderId ? order : o)));
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Failed to advance stage.';
+        showToast({ title: 'Error', description: message, type: 'error' });
+      }
+    },
+    [showToast]
+  );
 
   const markNotificationsRead = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      notifications: prev.notifications.map((n) => ({ ...n, read: true })),
-    }));
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   }, []);
 
-  const resetDemo = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
-    setState({
-      profile: INITIAL_STUDENT_PROFILE,
-      customLocationLabel: STUDENT_LOCATIONS[0].name,
-      carts: {},
-      requests: createInitialSharedRequests(),
-      activeRequestId: null,
-      orders: INITIAL_ORDERS,
-      notifications: [
-        {
-          id: 'notif-reset',
-          title: 'Demo reset complete',
-          message: 'Sample student requests and restaurants restored.',
-          time: 'Just now',
-          read: false,
-        },
-      ],
-    });
-    showToast({
-      title: 'Demo state reset',
-      description: 'Restored fresh hackathon demonstration data.',
-      type: 'info',
-    });
-  }, [showToast]);
+  const resetDemo = useCallback(async () => {
+    try {
+      await apiClient.resetDemo(userIdRef.current, true);
+      setActiveRequestId(null);
+      await loadForUser(userIdRef.current, true);
+      showToast({
+        title: 'Demo database reset',
+        description: 'SQLite tables restored to fresh demo state.',
+        type: 'info',
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to reset demo.';
+      showToast({ title: 'Reset failed', description: message, type: 'error' });
+    }
+  }, [loadForUser, showToast]);
+
+  const refreshDemoSamples = useCallback(async () => {
+    try {
+      await apiClient.refreshSamples(userIdRef.current);
+      await pollUpdates();
+      showToast({
+        title: 'Demo windows refreshed',
+        description: 'Untouched sample requests now have fresh countdown timers.',
+        type: 'info',
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to refresh demo windows.';
+      showToast({ title: 'Refresh failed', description: message, type: 'error' });
+    }
+  }, [pollUpdates, showToast]);
 
   return (
     <AppContext.Provider
       value={{
-        profile: state.profile,
-        locations: STUDENT_LOCATIONS,
+        currentUserId,
+        demoPersonas,
+        profile,
+        locations,
+        restaurants,
+        menuItems,
         currentLocation,
-        customLocationLabel: state.customLocationLabel,
-        carts: state.carts,
-        requests: state.requests,
-        activeRequestId: state.activeRequestId,
-        orders: state.orders,
-        notifications: state.notifications,
+        customLocationLabel,
+        carts,
+        requests,
+        myRequests,
+        activeRequestId,
+        orders,
+        notifications,
         toasts,
+        connectionStatus,
+        connectionError,
+        isPolling,
+        switchPersona,
+        refreshAll,
         setActiveRequestId,
         updateLocation,
         updateProfile,
@@ -960,6 +937,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createSharedRequest,
         joinSharedRequest,
         leaveSharedRequest,
+        confirmReady,
         simulatePeerJoin,
         simulatePeerLeave,
         simulateRequestExpire,
@@ -970,6 +948,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast,
         dismissToast,
         resetDemo,
+        refreshDemoSamples,
       }}
     >
       {children}

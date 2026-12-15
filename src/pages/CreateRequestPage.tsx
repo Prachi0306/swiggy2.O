@@ -10,19 +10,21 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
-import { RESTAURANTS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
-import { MatchingPreference, MatchingWindowMinutes } from '../types';
+import {
+  CostAllocationSummary,
+  MatchingPreference,
+  MatchingWindowMinutes,
+} from '../types';
 import { SafeImage } from '../components/common/SafeImage';
 import { LiveSavingsPreview } from '../components/shared/LiveSavingsPreview';
-import { calculateCostAllocation } from '../utils/costAllocation';
-import { buildUserParticipant } from '../utils/matchingEngine';
 
 export const CreateRequestPage: React.FC = () => {
   const { restaurantId } = useParams<{ restaurantId: string }>();
   const navigate = useNavigate();
   const {
     profile,
+    restaurants,
     currentLocation,
     customLocationLabel,
     getCartItems,
@@ -30,11 +32,12 @@ export const CreateRequestPage: React.FC = () => {
     createSharedRequest,
   } = useApp();
 
-  const restaurant = RESTAURANTS.find((r) => r.id === restaurantId);
+  const restaurant = restaurants.find((r) => r.id === restaurantId);
   const [windowMinutes, setWindowMinutes] = useState<MatchingWindowMinutes>(10);
   const [preference, setPreference] = useState<MatchingPreference>(
     profile.defaultPreference
   );
+  const [submitting, setSubmitting] = useState(false);
 
   if (!restaurant) {
     return (
@@ -52,11 +55,17 @@ export const CreateRequestPage: React.FC = () => {
 
   const cartItems = getCartItems(restaurant.id);
   const subtotal = getCartSubtotal(restaurant.id);
-  const previewAllocation = calculateCostAllocation(
-    restaurant.individualDeliveryFee,
-    [buildUserParticipant(profile, currentLocation, restaurant)],
-    profile.id
-  );
+  const previewAllocation: CostAllocationSummary = {
+    soloDeliveryCost: restaurant.individualDeliveryFee,
+    estimatedPooledCost: restaurant.individualDeliveryFee,
+    userAllocatedCost: restaurant.individualDeliveryFee,
+    userEstimatedSaving: 0,
+    participantCount: 1,
+    breakdown: [],
+    tiers: restaurant.illustrativeTiers ?? [
+      { count: 1, estimatedCost: restaurant.individualDeliveryFee, estimatedSaving: 0 },
+    ],
+  };
 
   if (cartItems.length === 0) {
     return (
@@ -80,15 +89,21 @@ export const CreateRequestPage: React.FC = () => {
     );
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const created = createSharedRequest({
-      restaurantId: restaurant.id,
-      matchingWindowMinutes: windowMinutes,
-      matchingPreference: preference,
-    });
-    if (created) {
-      navigate(`/matching/${restaurant.id}/${created.id}`);
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const created = await createSharedRequest({
+        restaurantId: restaurant.id,
+        matchingWindowMinutes: windowMinutes,
+        matchingPreference: preference,
+      });
+      if (created) {
+        navigate(`/matching/${restaurant.id}/${created.id}`);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -306,9 +321,10 @@ export const CreateRequestPage: React.FC = () => {
           </p>
           <button
             type="submit"
-            className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white font-extrabold text-sm transition-colors shadow-sm"
+            disabled={submitting}
+            className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white font-extrabold text-sm transition-colors shadow-sm"
           >
-            Create Shared Request
+            {submitting ? 'Creating Request...' : 'Create Shared Request'}
           </button>
         </div>
       </form>

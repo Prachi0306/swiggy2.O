@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, MapPin, Navigation, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
@@ -11,13 +11,27 @@ export const LocationModal: React.FC<LocationModalProps> = ({ open, onClose }) =
   const { locations, currentLocation, customLocationLabel, updateLocation } = useApp();
   const [selectedId, setSelectedId] = useState(currentLocation.id);
   const [customText, setCustomText] = useState(customLocationLabel);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setSelectedId(currentLocation.id);
+      setCustomText(customLocationLabel);
+    }
+  }, [open, currentLocation.id, customLocationLabel]);
 
   if (!open) return null;
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateLocation(selectedId, customText);
-    onClose();
+    if (saving) return;
+    setSaving(true);
+    try {
+      await updateLocation(selectedId, customText);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -47,7 +61,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({ open, onClose }) =
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-3">
+        <form onSubmit={(e) => void handleSave(e)} className="space-y-3">
           <div className="space-y-2">
             {locations.map((loc) => {
               const active = selectedId === loc.id;
@@ -118,9 +132,10 @@ export const LocationModal: React.FC<LocationModalProps> = ({ open, onClose }) =
             </button>
             <button
               type="submit"
-              className="px-5 py-2 text-sm font-semibold bg-[#FC8019] hover:bg-[#E96B10] text-white rounded-xl transition-colors"
+              disabled={saving}
+              className="px-5 py-2 text-sm font-semibold bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white rounded-xl transition-colors"
             >
-              Save Area
+              {saving ? 'Saving...' : 'Save Area'}
             </button>
           </div>
         </form>

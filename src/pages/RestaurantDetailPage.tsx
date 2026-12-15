@@ -13,7 +13,6 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import { MENU_ITEMS, RESTAURANTS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { SafeImage } from '../components/common/SafeImage';
 
@@ -24,19 +23,23 @@ export const RestaurantDetailPage: React.FC = () => {
   const navigate = useNavigate();
 
   const {
+    restaurants,
+    menuItems,
     getCartItems,
     getCartSubtotal,
     addToCart,
     updateCartQuantity,
     clearCart,
     requests,
+    myRequests,
     joinSharedRequest,
+    confirmReady,
   } = useApp();
 
-  const restaurant = RESTAURANTS.find((r) => r.id === restaurantId);
+  const restaurant = restaurants.find((r) => r.id === restaurantId);
   const menu = useMemo(
-    () => MENU_ITEMS.filter((m) => m.restaurantId === restaurantId),
-    [restaurantId]
+    () => menuItems.filter((m) => m.restaurantId === restaurantId),
+    [menuItems, restaurantId]
   );
 
   const categories = useMemo(
@@ -66,8 +69,31 @@ export const RestaurantDetailPage: React.FC = () => {
   const individualTotal = subtotal > 0 ? subtotal + restaurant.individualDeliveryFee : 0;
 
   const targetJoinRequest = joinRequestId
-    ? requests.find((r) => r.id === joinRequestId && r.restaurantId === restaurant.id)
+    ? requests.find((r) => r.id === joinRequestId && r.restaurantId === restaurant.id) ??
+      myRequests.find((r) => r.id === joinRequestId && r.restaurantId === restaurant.id)
     : undefined;
+
+  const activeUserRequest =
+    targetJoinRequest ??
+    myRequests.find(
+      (r) =>
+        r.restaurantId === restaurant.id &&
+        r.isUserInvolved &&
+        !r.hasUserConfirmed &&
+        (r.status === 'waiting' || r.status === 'ready') &&
+        r.remainingSeconds > 0
+    );
+
+  const isInGroup = Boolean(activeUserRequest?.isUserInvolved);
+  const canCheckoutSharedNow = Boolean(
+    activeUserRequest &&
+      isInGroup &&
+      !activeUserRequest.hasUserConfirmed &&
+      activeUserRequest.hasUserCartReady &&
+      activeUserRequest.status === 'ready' &&
+      (activeUserRequest.lifecycleStage === 'ALL_PARTICIPANTS_READY' ||
+        activeUserRequest.lifecycleStage === 'INDIVIDUAL_CHECKOUT')
+  );
 
   const filteredMenu = menu.filter((item) => {
     if (selectedCategory !== 'All' && item.category !== selectedCategory) return false;
@@ -78,17 +104,46 @@ export const RestaurantDetailPage: React.FC = () => {
   const getItemQty = (itemId: string) =>
     cartItems.find((c) => c.item.id === itemId)?.quantity ?? 0;
 
-  const handleProceedShared = () => {
+  const scrollToCart = () => {
+    document
+      .getElementById('separate-cart-panel')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleProceedShared = async () => {
     if (cartItems.length === 0) return;
 
-    if (targetJoinRequest) {
-      const res = joinSharedRequest(targetJoinRequest.id);
-      if (res.ok) {
-        navigate(`/matching/${restaurant.id}/${targetJoinRequest.id}`);
+    if (activeUserRequest) {
+      if (activeUserRequest.isUserInvolved) {
+        if (canCheckoutSharedNow) {
+          navigate(
+            `/checkout/${restaurant.id}?mode=shared&requestId=${activeUserRequest.id}`
+          );
+          return;
+        }
+        navigate(`/matching/${restaurant.id}/${activeUserRequest.id}`);
         return;
       }
+
+      const res = await joinSharedRequest(activeUserRequest.id);
+      if (res.ok) {
+        navigate(`/matching/${restaurant.id}/${activeUserRequest.id}`);
+      }
+      return;
     }
     navigate(`/create-request/${restaurant.id}`);
+  };
+
+  const handleConfirmOrderFromMenu = async () => {
+    if (cartItems.length === 0 || !activeUserRequest) return;
+    if (!activeUserRequest.isUserInvolved) {
+      const joined = await joinSharedRequest(activeUserRequest.id);
+      if (!joined.ok) return;
+    }
+    const res = await confirmReady(activeUserRequest.id);
+    if (res.ok) {
+      navigate(`/matching/${restaurant.id}/${activeUserRequest.id}`);
+    }
   };
 
   return (
@@ -103,28 +158,67 @@ export const RestaurantDetailPage: React.FC = () => {
         <span>Back</span>
       </button>
 
-      {/* Join Request Banner if coming from a request card */}
-      {targetJoinRequest && (
+      {/* Join Request Banner if user is joining or already in a shared request */}
+      {activeUserRequest && (
         <div className="p-4 rounded-2xl bg-[#FFF2E6] border border-[#FC8019]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <Users className="w-5 h-5 text-[#E96B10] shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-bold text-[#242424]">
-                Adding your own items to join {targetJoinRequest.creatorName}&apos;s {restaurant.name} request
+                {isInGroup
+                  ? `Joined ${activeUserRequest.creatorName}'s ${restaurant.name} shared request`
+                  : `Adding your own items to join ${activeUserRequest.creatorName}'s ${restaurant.name} request`}
               </p>
               <p className="text-xs text-[#686868]">
-                Your cart and payment stay completely separate. Add at least 1 item to continue into the match room.
+                {cartItems.length === 0
+                  ? 'Your cart is currently empty. Add at least 1 item to continue.'
+                  : canCheckoutSharedNow
+                  ? 'Everyone is ready! Review your cart or proceed directly to individual billing.'
+                  : activeUserRequest.hasUserCartReady
+                  ? 'Your order is marked Ready. View your cart or return to the match room.'
+                  : 'Item added! Review your cart and click Confirm My Order when ready.'}
               </p>
             </div>
           </div>
           {cartItems.length > 0 && (
-            <button
-              type="button"
-              onClick={handleProceedShared}
-              className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-bold shrink-0"
-            >
-              Join Match Room
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={scrollToCart}
+                className="px-3.5 py-2 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] text-xs font-bold"
+              >
+                View Cart ({cartItems.reduce((s, c) => s + c.quantity, 0)})
+              </button>
+              {canCheckoutSharedNow ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      `/checkout/${restaurant.id}?mode=shared&requestId=${activeUserRequest.id}`
+                    )
+                  }
+                  className="px-4 py-2 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-xs font-extrabold"
+                >
+                  Proceed to Billing →
+                </button>
+              ) : isInGroup && !activeUserRequest.hasUserCartReady ? (
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmOrderFromMenu()}
+                  className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-extrabold"
+                >
+                  Confirm My Order
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleProceedShared()}
+                  className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-bold"
+                >
+                  View Match Room
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -295,7 +389,10 @@ export const RestaurantDetailPage: React.FC = () => {
         </div>
 
         {/* Cart & Delivery Cost Panel */}
-        <aside className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-20 space-y-4">
+        <aside
+          id="separate-cart-panel"
+          className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-20 space-y-4 scroll-mt-20"
+        >
           <div className="bg-white rounded-2xl border border-[#F0E6DC] shadow-sm overflow-hidden">
             <div className="px-4 py-3.5 bg-[#FFF9F3] border-b border-[#F0E6DC] flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -402,15 +499,67 @@ export const RestaurantDetailPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleProceedShared}
-                    className="w-full py-2.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs sm:text-sm font-bold transition-colors shadow-xs"
-                  >
-                    {targetJoinRequest
-                      ? `Join ${targetJoinRequest.creatorName}'s Shared Request`
-                      : 'Try Shared Delivery'}
-                  </button>
+                  {canCheckoutSharedNow && activeUserRequest ? (
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            `/checkout/${restaurant.id}?mode=shared&requestId=${activeUserRequest.id}`
+                          )
+                        }
+                        className="w-full py-2.5 px-4 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold transition-colors shadow-xs"
+                      >
+                        Proceed to Billing →
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            `/matching/${restaurant.id}/${activeUserRequest.id}`
+                          )
+                        }
+                        className="w-full py-2 px-4 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] text-xs font-bold"
+                      >
+                        View Group Match Room
+                      </button>
+                    </div>
+                  ) : isInGroup && activeUserRequest ? (
+                    <div className="space-y-2">
+                      {!activeUserRequest.hasUserCartReady && (
+                        <button
+                          type="button"
+                          onClick={() => void handleConfirmOrderFromMenu()}
+                          className="w-full py-2.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs sm:text-sm font-extrabold transition-colors shadow-xs"
+                        >
+                          Confirm My Order
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleProceedShared()}
+                        className={`w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition-colors ${
+                          activeUserRequest.hasUserCartReady
+                            ? 'bg-[#FC8019] hover:bg-[#E96B10] text-white'
+                            : 'bg-white border border-[#FC8019]/40 text-[#242424]'
+                        }`}
+                      >
+                        {activeUserRequest.hasUserCartReady
+                          ? 'View Match Room (Ready ✓)'
+                          : 'View Group Match Room'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleProceedShared()}
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs sm:text-sm font-bold transition-colors shadow-xs"
+                    >
+                      {activeUserRequest
+                        ? `Join ${activeUserRequest.creatorName}'s Shared Request`
+                        : 'Try Shared Delivery'}
+                    </button>
+                  )}
                 </div>
 
                 {/* Normal Solo Order Option */}
@@ -432,26 +581,55 @@ export const RestaurantDetailPage: React.FC = () => {
         </aside>
       </div>
 
-      {/* Sticky Mobile Cart Bar so mobile users don't have to scroll past the entire menu */}
+      {/* Sticky Mobile Cart Bar so mobile users immediately see View Cart and next actions */}
       {cartItems.length > 0 && (
         <div className="lg:hidden fixed bottom-16 inset-x-3 z-30 animate-fade-up">
-          <div className="bg-[#242424] text-white rounded-2xl shadow-xl border border-white/10 p-3 flex items-center justify-between gap-3">
+          <div className="bg-[#242424] text-white rounded-2xl shadow-xl border border-white/10 p-3 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-xs font-extrabold truncate">
                 {cartItems.reduce((s, c) => s + c.quantity, 0)} item
                 {cartItems.reduce((s, c) => s + c.quantity, 0) > 1 ? 's' : ''} · ₹{subtotal}
               </p>
               <p className="text-[11px] text-amber-200 truncate">
-                Solo delivery ₹{restaurant.individualDeliveryFee} (Total ₹{individualTotal})
+                {canCheckoutSharedNow
+                  ? 'Everyone ready! Proceed to billing'
+                  : `Solo fee ₹${restaurant.individualDeliveryFee} (Total ₹${individualTotal})`}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleProceedShared}
-              className="px-3.5 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-extrabold shrink-0"
-            >
-              {targetJoinRequest ? 'Join Match Room' : 'Try Shared Delivery'}
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={scrollToCart}
+                className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+              >
+                View Cart
+              </button>
+              {canCheckoutSharedNow && activeUserRequest ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      `/checkout/${restaurant.id}?mode=shared&requestId=${activeUserRequest.id}`
+                    )
+                  }
+                  className="px-3.5 py-2 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-xs font-extrabold"
+                >
+                  Proceed to Billing →
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleProceedShared()}
+                  className="px-3.5 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-extrabold"
+                >
+                  {isInGroup
+                    ? 'Match Room'
+                    : activeUserRequest
+                    ? 'Join Match Room'
+                    : 'Try Shared Delivery'}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

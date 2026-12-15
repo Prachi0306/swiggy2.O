@@ -1,21 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Clock, Compass, Radio, Users } from 'lucide-react';
-import { RESTAURANTS } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { formatCountdown } from '../utils/format';
 
 type RequestTab = 'active' | 'joined' | 'expired' | 'completed';
 
 export const MyRequestsPage: React.FC = () => {
-  const { requests, profile, leaveSharedRequest } = useApp();
+  const { myRequests, restaurants, profile, leaveSharedRequest } = useApp();
   const navigate = useNavigate();
   const [tab, setTab] = useState<RequestTab>('active');
 
-  const userRequests = useMemo(
-    () => requests.filter((r) => r.isUserInvolved || r.creatorId === profile.id),
-    [profile.id, requests]
-  );
+  const userRequests = useMemo(() => myRequests, [myRequests]);
 
   const categorized = useMemo(() => {
     return {
@@ -103,7 +99,7 @@ export const MyRequestsPage: React.FC = () => {
       ) : (
         <div className="space-y-3">
           {list.map((req) => {
-            const restaurant = RESTAURANTS.find((r) => r.id === req.restaurantId);
+            const restaurant = restaurants.find((r) => r.id === req.restaurantId);
             return (
               <div
                 key={req.id}

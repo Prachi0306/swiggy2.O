@@ -1,11 +1,7 @@
 import React from 'react';
 import { Clock, MapPin, ShieldCheck, Users } from 'lucide-react';
-import { RESTAURANTS } from '../../data/mockData';
 import { SharedRequest } from '../../types';
 import { formatCountdown } from '../../utils/format';
-import { calculateCostAllocation } from '../../utils/costAllocation';
-import { buildUserParticipant } from '../../utils/matchingEngine';
-import { computeSchematicKm } from '../../utils/routeFeasibility';
 import { useApp } from '../../context/AppContext';
 import { SafeImage } from '../common/SafeImage';
 
@@ -22,40 +18,44 @@ export const SharedRequestCard: React.FC<SharedRequestCardProps> = ({
   onView,
   disabledReason,
 }) => {
-  const { profile, currentLocation } = useApp();
-  const restaurant = RESTAURANTS.find((r) => r.id === request.restaurantId);
+  const { profile, restaurants } = useApp();
+  const restaurant = restaurants.find((r) => r.id === request.restaurantId);
   if (!restaurant) return null;
 
   const userAlreadyIn = request.participants.some((p) => p.id === profile.id);
-  const userParticipant = buildUserParticipant(profile, currentLocation, restaurant);
-  const projectedGroup = userAlreadyIn
-    ? request.participants
-    : [...request.participants, userParticipant];
 
-  const allocation = calculateCostAllocation(
-    restaurant.individualDeliveryFee,
-    projectedGroup,
-    profile.id
+  // Authoritative backend cost allocation & Haversine distance
+  const serverUserAlloc = request.costAllocation?.allocations.find(
+    (a) => a.userId === profile.id
   );
+  const projectedCost =
+    serverUserAlloc?.allocatedDeliveryFee ??
+    request.costAllocation?.userAllocatedCost ??
+    restaurant.individualDeliveryFee;
+  const projectedSaving =
+    serverUserAlloc?.estimatedSaving ??
+    request.costAllocation?.userEstimatedSaving ??
+    0;
 
-  const hasTrusted = request.participants.some(
-    (p) => !p.isCurrentUser && p.isTrustedCircle
-  );
+  const hasTrusted =
+    request.hasTrustedPeer ??
+    request.participants.some((p) => !p.isCurrentUser && p.isTrustedCircle);
 
-  const nonUserPeers = request.participants.filter((p) => !p.isCurrentUser);
-  const avgDistance =
-    nonUserPeers.reduce(
-      (sum, p) => sum + Math.max(0.2, computeSchematicKm(currentLocation.coords, p.coords)),
-      0
-    ) / Math.max(1, nonUserPeers.length);
+  const avgDistance = request.distanceKm ?? 0;
 
   const isExpired = request.status === 'expired' || request.remainingSeconds <= 0;
   const isFull = !userAlreadyIn && request.participants.length >= request.maxParticipants;
 
+  const effectiveDisabledReason =
+    disabledReason ??
+    (request.compatible === false && !userAlreadyIn
+      ? request.incompatibilityReason
+      : undefined);
+
   return (
     <div
       className={`bg-white rounded-2xl border transition-all p-4 flex flex-col justify-between gap-3 ${
-        disabledReason
+        effectiveDisabledReason
           ? 'border-[#F0E6DC] opacity-75'
           : 'border-[#F0E6DC] hover:border-[#FC8019]/60 shadow-xs'
       }`}
@@ -119,14 +119,14 @@ export const SharedRequestCard: React.FC<SharedRequestCardProps> = ({
           <span className="text-[#686868] block text-[11px]">Approx. distance</span>
           <span className="font-bold text-[#242424] inline-flex items-center gap-1 mt-0.5">
             <MapPin className="w-3.5 h-3.5 text-[#FC8019]" />
-            {avgDistance > 0 ? `${avgDistance.toFixed(1)} km` : 'Nearby'}
+            {avgDistance > 0 ? `${avgDistance.toFixed(1)} km` : 'Same cluster'}
           </span>
         </div>
 
         <div className="text-right">
           <span className="text-[#686868] block text-[11px]">Est. saving</span>
           <span className="font-extrabold text-[#16834A] block mt-0.5">
-            ~₹{allocation.userEstimatedSaving}
+            ~₹{projectedSaving}
           </span>
         </div>
       </div>
@@ -139,14 +139,12 @@ export const SharedRequestCard: React.FC<SharedRequestCardProps> = ({
             ₹{restaurant.individualDeliveryFee}
           </span>
           <span className="mx-1.5 text-[#686868]">→</span>
-          <span className="font-bold text-[#242424]">
-            Est. ₹{allocation.userAllocatedCost}
-          </span>
+          <span className="font-bold text-[#242424]">Est. ₹{projectedCost}</span>
         </div>
 
-        {disabledReason ? (
-          <span className="text-[11px] font-semibold text-[#686868] bg-gray-100 px-3 py-1.5 rounded-xl">
-            {disabledReason}
+        {effectiveDisabledReason ? (
+          <span className="text-[11px] font-semibold text-[#686868] bg-gray-100 px-3 py-1.5 rounded-xl text-right">
+            {effectiveDisabledReason}
           </span>
         ) : userAlreadyIn ? (
           <button
