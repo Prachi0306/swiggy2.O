@@ -18,6 +18,7 @@ import { LiveSavingsPreview } from '../components/shared/LiveSavingsPreview';
 import { SchematicRouteMap } from '../components/shared/SchematicRouteMap';
 import { SharedRequestCard } from '../components/shared/SharedRequestCard';
 import { TrustBadge } from '../components/common/TrustBadge';
+import { getBillingUiState } from '../utils/billingState';
 
 export const SmartMatchingPage: React.FC = () => {
   const { restaurantId, requestId } = useParams<{
@@ -49,6 +50,7 @@ export const SmartMatchingPage: React.FC = () => {
     myRequests.find((r) => r.id === requestId);
 
   const cartItems = restaurant ? getCartItems(restaurant.id) : [];
+  const cartItemCount = cartItems.reduce((s, c) => s + c.quantity, 0);
   const subtotal = restaurant ? getCartSubtotal(restaurant.id) : 0;
 
   const evaluatedMatches = useMemo(() => {
@@ -154,6 +156,12 @@ export const SmartMatchingPage: React.FC = () => {
 
   const lifecycleStage = activeRequest?.lifecycleStage ?? 'WAITING_FOR_PARTICIPANTS';
   const hasUserCartReady = Boolean(activeRequest?.hasUserCartReady);
+  const billing = getBillingUiState({
+    restaurantId: restaurant.id,
+    cartItemCount,
+    currentUserId: profile.id,
+    sharedRequest: activeRequest,
+  });
   const isGroupReadyForCheckout =
     activeRequest !== undefined &&
     !isCancelled &&
@@ -167,7 +175,7 @@ export const SmartMatchingPage: React.FC = () => {
       lifecycleStage === 'INDIVIDUAL_CHECKOUT');
 
   const canProceedToBilling = Boolean(
-    isGroupReadyForCheckout && hasUserCartReady && cartItems.length > 0
+    isGroupReadyForCheckout && billing.canProceedToBilling && cartItems.length > 0
   );
 
   const isWaiting =
@@ -227,14 +235,14 @@ export const SmartMatchingPage: React.FC = () => {
         <button
           type="button"
           onClick={() => navigate(`/restaurant/${restaurant.id}`)}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#686868] hover:text-[#242424]"
+          className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#686868] hover:text-[#242424]"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to {restaurant.name} menu</span>
         </button>
 
         {cartItems.length > 0 && (
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-[#F0E6DC] text-xs">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-[#F0E6DC] text-[13px]">
             <span className="text-[#686868]">Your personal cart:</span>
             <span className="font-extrabold text-[#242424]">
               {cartItems.reduce((s, c) => s + c.quantity, 0)} items · ₹{subtotal}
@@ -266,9 +274,7 @@ export const SmartMatchingPage: React.FC = () => {
                     <h1 className="text-xl font-extrabold text-[#242424]">
                       {activeParticipants.length < activeRequest.minParticipants
                         ? `Waiting for ${activeRequest.minParticipants - activeParticipants.length} more student to join.`
-                        : hasUserCartReady
-                        ? 'You are Ready! Waiting for other participants to confirm.'
-                        : 'Confirm your separate order when your cart is ready.'}
+                        : billing.statusMessage}
                     </h1>
                     <p className="text-xs sm:text-sm text-[#686868] mt-0.5">
                       Every participant confirms their own cart before individual billing opens. Visible near {currentLocation.clusterName}.
@@ -298,7 +304,7 @@ export const SmartMatchingPage: React.FC = () => {
 
               {/* Participant Readiness Status List */}
               <div className="p-3.5 rounded-2xl bg-[#FFF9F3] border border-[#F0E6DC] space-y-2">
-                <p className="text-xs font-bold text-[#242424]">
+                <p className="text-[13px] font-bold text-[#242424]">
                   Participant Readiness Status
                 </p>
                 <div className="space-y-1.5">
@@ -307,11 +313,11 @@ export const SmartMatchingPage: React.FC = () => {
                     return (
                       <div
                         key={p.id}
-                        className="flex items-center justify-between gap-2 text-xs bg-white px-3 py-2 rounded-xl border border-[#F0E6DC]"
+                        className="flex items-center justify-between gap-2 text-[13px] bg-white px-3 py-2 rounded-xl border border-[#F0E6DC]"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span
-                            className="w-6 h-6 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                            className="w-6 h-6 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0"
                             style={{ backgroundColor: p.avatarColor }}
                           >
                             {isMe ? profile.initials : p.initials}
@@ -326,7 +332,7 @@ export const SmartMatchingPage: React.FC = () => {
                           />
                         </div>
                         <span
-                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
                             p.hasConfirmed || p.cartReady
                               ? 'bg-emerald-50 text-[#16834A] border border-emerald-200'
                               : 'bg-amber-50 text-amber-800 border border-amber-200'
@@ -344,19 +350,43 @@ export const SmartMatchingPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Your Cart Review & Confirm My Order Actions */}
+              {/* Your Cart Review & Confirm / Join Actions */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#F0E6DC]">
+                {!activeRequest.isUserInvolved ? (
+                  <>
+                    <p className="type-card-meta text-[#686868]">
+                      You are viewing {activeRequest.creatorName}&apos;s request as {profile.name}. Join to combine delivery costs while keeping your cart separate.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleJoinMatch(activeRequest.id)}
+                        className="px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white type-btn font-bold transition-colors shadow-sm"
+                      >
+                        Join {activeRequest.creatorName.split(' ')[0]}&apos;s Request
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/create-request/${restaurant.id}`)}
+                        className="px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-white hover:border-[#FC8019] text-[#242424] type-btn font-bold"
+                      >
+                        Create My Own Request
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
                     to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                    className="px-3.5 py-2 rounded-xl border border-[#FC8019]/50 bg-[#FFF9F3] text-xs font-bold text-[#242424] hover:bg-[#FFF2E6]"
+                    className="px-3.5 py-2 rounded-xl border border-[#FC8019]/50 bg-[#FFF9F3] text-sm font-bold text-[#242424] hover:bg-[#FFF2E6]"
                   >
                     View Cart ({cartItems.reduce((s, c) => s + c.quantity, 0)} · ₹{subtotal})
                   </Link>
                   <button
                     type="button"
                     onClick={handleSoloFallback}
-                    className="px-3.5 py-2 rounded-xl border border-[#F0E6DC] text-xs font-bold text-[#242424] hover:bg-[#FFF9F3]"
+                    className="px-3.5 py-2 rounded-xl border border-[#F0E6DC] text-sm font-bold text-[#242424] hover:bg-[#FFF9F3]"
                   >
                     Order Solo Instead
                   </button>
@@ -366,7 +396,7 @@ export const SmartMatchingPage: React.FC = () => {
                       void leaveSharedRequest(activeRequest.id);
                       navigate(`/restaurant/${restaurant.id}`);
                     }}
-                    className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-xs font-bold text-red-700 hover:bg-red-100"
+                    className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-sm font-bold text-red-700 hover:bg-red-100"
                   >
                     Cancel Request
                   </button>
@@ -375,24 +405,50 @@ export const SmartMatchingPage: React.FC = () => {
                 {cartItems.length === 0 ? (
                   <Link
                     to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs sm:text-sm font-extrabold text-center"
+                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold text-center"
                   >
                     Add Items to Cart First →
                   </Link>
-                ) : !hasUserCartReady ? (
-                  <button
-                    type="button"
-                    disabled={confirmingReady}
-                    onClick={() => void handleConfirmReady()}
-                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white text-sm font-extrabold transition-colors shadow-sm"
-                  >
-                    {confirmingReady ? 'Confirming...' : 'Confirm My Order'}
-                  </button>
                 ) : (
-                  <span className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-[#16834A]">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Confirmed (Ready) — Editing cart resets readiness</span>
-                  </span>
+                  <div className="flex flex-col sm:items-end gap-1.5 w-full sm:w-auto">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                      {!hasUserCartReady ? (
+                        <button
+                          type="button"
+                          disabled={confirmingReady}
+                          onClick={() => void handleConfirmReady()}
+                          className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white text-sm font-bold transition-colors shadow-sm"
+                        >
+                          {confirmingReady ? 'Confirming...' : 'Confirm My Order'}
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[13px] font-bold text-[#16834A]">
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Confirmed (Ready)</span>
+                        </span>
+                      )}
+                      {billing.showBillingCta && (
+                        <button
+                          type="button"
+                          disabled={!canProceedToBilling}
+                          aria-disabled={!canProceedToBilling}
+                          onClick={handleProceedToBilling}
+                          className={`flex-1 sm:flex-initial px-5 py-2.5 rounded-xl text-sm font-bold transition-colors ${
+                            canProceedToBilling
+                              ? 'bg-[#16834A] hover:bg-emerald-700 text-white shadow-sm'
+                              : 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                          }`}
+                        >
+                          Proceed to Billing →
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs font-semibold text-amber-800">
+                      {billing.statusMessage}
+                    </p>
+                  </div>
+                )}
+                  </>
                 )}
               </div>
             </div>
@@ -466,7 +522,7 @@ export const SmartMatchingPage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
                     to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                    className="px-4 py-2 rounded-xl border border-[#F0E6DC] bg-[#FFF9F3] text-xs font-bold text-[#242424] hover:border-[#FC8019]"
+                    className="px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-[#FFF9F3] text-sm font-bold text-[#242424] hover:border-[#FC8019]"
                   >
                     View Cart ({cartItems.reduce((s, c) => s + c.quantity, 0)} · ₹{subtotal})
                   </Link>
@@ -477,7 +533,7 @@ export const SmartMatchingPage: React.FC = () => {
                         void leaveSharedRequest(activeRequest.id);
                         navigate(`/restaurant/${restaurant.id}`);
                       }}
-                      className="px-4 py-2 rounded-xl border border-[#F0E6DC] text-xs font-bold text-[#686868] hover:text-red-700 hover:border-red-200"
+                      className="px-4 py-2.5 rounded-xl border border-[#F0E6DC] text-sm font-bold text-[#686868] hover:text-red-700 hover:border-red-200"
                     >
                       Leave Request
                     </button>
@@ -488,14 +544,14 @@ export const SmartMatchingPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleProceedToBilling}
-                    className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-sm font-extrabold transition-colors shadow-sm"
+                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-sm sm:text-[15px] font-extrabold transition-colors shadow-sm"
                   >
                     Proceed to Billing →
                   </button>
                 ) : (
                   <Link
                     to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                    className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-extrabold text-center transition-colors shadow-sm"
+                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-extrabold text-center transition-colors shadow-sm"
                   >
                     Add Items to Your Cart First
                   </Link>
@@ -647,14 +703,14 @@ export const SmartMatchingPage: React.FC = () => {
                               <div className="flex flex-wrap items-center gap-2 shrink-0">
                                 <Link
                                   to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                                  className="px-4 py-3 rounded-xl border border-[#F0E6DC] bg-white text-xs font-bold text-[#242424]"
+                                  className="px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-white text-sm font-bold text-[#242424]"
                                 >
                                   View Cart
                                 </Link>
                                 <button
                                   type="button"
                                   onClick={handleProceedToBilling}
-                                  className="px-6 py-3 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-extrabold transition-colors shadow-sm"
+                                  className="px-6 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm sm:text-[15px] font-extrabold transition-colors shadow-sm"
                                 >
                                   Proceed to Billing →
                                 </button>
@@ -662,12 +718,12 @@ export const SmartMatchingPage: React.FC = () => {
                             </div>
                           ) : (
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                              <p className="text-xs font-semibold text-[#686868]">
+                              <p className="text-[13px] font-semibold text-[#686868]">
                                 Add your own items from {restaurant.name} before proceeding to billing.
                               </p>
                               <Link
                                 to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-extrabold text-center shrink-0"
+                                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold text-center shrink-0"
                               >
                                 Add Items to Cart →
                               </Link>
@@ -678,28 +734,36 @@ export const SmartMatchingPage: React.FC = () => {
 
                       {isWaiting && (
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <p className="text-xs font-semibold text-amber-800">
-                            {activeParticipants.length < activeRequest.minParticipants
-                              ? 'Waiting for another student to join before checkout.'
-                              : !hasUserCartReady
-                              ? 'Click Confirm My Order above once you review your cart.'
-                              : 'Waiting for remaining participant(s) to confirm their separate orders.'}
+                          <p className="text-[13px] font-semibold text-amber-800">
+                            {billing.statusMessage}
                           </p>
                           <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <Link
-                              to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                              className="px-4 py-3 rounded-xl border border-[#F0E6DC] bg-white text-xs font-bold text-[#242424]"
-                            >
-                              View Cart
-                            </Link>
-                            <button
-                              type="button"
-                              disabled
-                              aria-disabled="true"
-                              className="px-6 py-3 rounded-xl bg-gray-200 text-gray-500 text-sm font-extrabold cursor-not-allowed"
-                            >
-                              Proceed to Billing →
-                            </button>
+                            {cartItems.length > 0 ? (
+                              <>
+                                <Link
+                                  to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
+                                  className="px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-white text-sm font-bold text-[#242424]"
+                                >
+                                  View Cart
+                                </Link>
+                                <button
+                                  type="button"
+                                  disabled={!canProceedToBilling}
+                                  aria-disabled={!canProceedToBilling}
+                                  onClick={handleProceedToBilling}
+                                  className="px-5 py-2.5 rounded-xl bg-gray-200 text-gray-500 text-sm font-bold cursor-not-allowed"
+                                >
+                                  Proceed to Billing →
+                                </button>
+                              </>
+                            ) : (
+                              <Link
+                                to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
+                                className="px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
+                              >
+                                Add Items to Cart First →
+                              </Link>
+                            )}
                           </div>
                         </div>
                       )}
@@ -761,11 +825,11 @@ export const SmartMatchingPage: React.FC = () => {
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-extrabold text-[#242424] flex items-center gap-2">
+            <h2 className="type-section-heading flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#FC8019]" />
               <span>Someone Nearby Wants {restaurant.name} Too</span>
             </h2>
-            <p className="text-xs text-[#686868]">
+            <p className="type-section-subtitle">
               Prioritising Trusted Circle matches first · Join an existing group to confirm faster
             </p>
           </div>
@@ -773,7 +837,7 @@ export const SmartMatchingPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate(`/create-request/${restaurant.id}`)}
-              className="px-4 py-2 rounded-xl bg-[#FC8019] text-white text-xs font-bold"
+              className="px-4 py-2 rounded-xl bg-[#FC8019] text-white text-sm font-bold"
             >
               Create My Own Request
             </button>
@@ -791,7 +855,7 @@ export const SmartMatchingPage: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 lg:gap-5">
             {compatibleMatches.map((match) => (
               <SharedRequestCard
                 key={match.request.id}
@@ -812,11 +876,11 @@ export const SmartMatchingPage: React.FC = () => {
         <section className="space-y-3">
           <div className="flex items-center gap-2">
             <XCircle className="w-4 h-4 text-[#686868]" />
-            <h3 className="text-sm font-bold text-[#686868]">
+            <h3 className="type-body font-bold text-[#686868]">
               Other Nearby Requests (Incompatible with {restaurant.name})
             </h3>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 lg:gap-5">
             {incompatibleMatches.map((match) => (
               <SharedRequestCard
                 key={match.request.id}
@@ -836,36 +900,64 @@ export const SmartMatchingPage: React.FC = () => {
         </section>
       )}
 
-      {/* Sticky Mobile Confirmation / Billing CTA */}
-      {canProceedToBilling && activeRequest && (
-        <div className="lg:hidden fixed bottom-16 inset-x-3 z-30 animate-fade-up">
-          <div className="bg-[#16834A] text-white rounded-2xl shadow-xl p-3 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-xs font-extrabold truncate">
-                Everyone is Ready! · Delivery ₹{costSummary.userAllocatedCost}
-              </p>
-              <p className="text-[11px] text-emerald-100 truncate">
-                Your cart: ₹{subtotal} · Est. saving ₹{costSummary.userEstimatedSaving}
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <Link
-                to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                className="px-3 py-2 rounded-xl bg-white/15 text-white text-xs font-bold"
-              >
-                View Cart
-              </Link>
-              <button
-                type="button"
-                onClick={handleProceedToBilling}
-                className="px-3.5 py-2 rounded-xl bg-white text-[#16834A] text-xs font-extrabold"
-              >
-                Proceed to Billing →
-              </button>
+      {/* Sticky Mobile Cart & Billing CTA */}
+      {activeRequest &&
+        activeRequest.isUserInvolved &&
+        cartItems.length > 0 &&
+        !isCancelled &&
+        !isConfirmed &&
+        !isExpired &&
+        !isInfeasible && (
+          <div className="lg:hidden fixed bottom-16 inset-x-3 z-30 animate-fade-up">
+            <div
+              className={`rounded-2xl shadow-xl p-3 flex items-center justify-between gap-2 ${
+                canProceedToBilling
+                  ? 'bg-[#16834A] text-white'
+                  : 'bg-[#242424] text-white border border-white/10'
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate">
+                  {canProceedToBilling
+                    ? `Everyone is Ready! · Delivery ₹${costSummary.userAllocatedCost}`
+                    : `${cartItemCount} item${cartItemCount > 1 ? 's' : ''} · ₹${subtotal}`}
+                </p>
+                <p
+                  className={`text-[11px] truncate ${
+                    canProceedToBilling ? 'text-emerald-100' : 'text-amber-200'
+                  }`}
+                >
+                  {canProceedToBilling
+                    ? `Your cart: ₹${subtotal} · Est. saving ₹${costSummary.userEstimatedSaving}`
+                    : billing.shortStatus}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Link
+                  to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
+                  className="px-3 py-2 rounded-xl bg-white/15 text-white text-xs font-bold"
+                >
+                  View Cart
+                </Link>
+                {billing.showBillingCta && (
+                  <button
+                    type="button"
+                    disabled={!canProceedToBilling}
+                    aria-disabled={!canProceedToBilling}
+                    onClick={handleProceedToBilling}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold ${
+                      canProceedToBilling
+                        ? 'bg-white text-[#16834A]'
+                        : 'bg-white/15 text-gray-300 cursor-not-allowed'
+                    }`}
+                  >
+                    Proceed to Billing →
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
     </div>
   );
 };

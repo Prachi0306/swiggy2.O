@@ -1,27 +1,56 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Filter, PlusCircle, Search, ShieldCheck } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Filter, PlusCircle, Search, ShieldCheck, ShoppingBag } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SharedRequestCard } from '../components/shared/SharedRequestCard';
+import { getBillingUiState } from '../utils/billingState';
+import { selectDiscoveryRequests } from '../utils/requestListing';
 
 export const DiscoverPage: React.FC = () => {
   const {
+    profile,
     restaurants,
     requests,
+    myRequests,
     getCartItemCount,
+    getActiveCartSummary,
     joinSharedRequest,
     setActiveRequestId,
     currentLocation,
   } = useApp();
   const navigate = useNavigate();
 
+  const activeCart = getActiveCartSummary();
+  const activeCartRequest = activeCart
+    ? myRequests.find(
+        (r) =>
+          r.restaurantId === activeCart.restaurantId &&
+          r.isUserInvolved &&
+          !r.hasUserConfirmed &&
+          (r.status === 'waiting' || r.status === 'ready') &&
+          r.remainingSeconds > 0
+      )
+    : undefined;
+  const activeCartBilling = activeCart
+    ? getBillingUiState({
+        restaurantId: activeCart.restaurantId,
+        cartItemCount: activeCart.itemCount,
+        currentUserId: profile.id,
+        sharedRequest: activeCartRequest,
+      })
+    : null;
+
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>('all');
   const [trustedOnly, setTrustedOnly] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
+  const discoveryRequests = useMemo(
+    () => selectDiscoveryRequests(requests),
+    [requests]
+  );
+
   const filteredRequests = useMemo(() => {
-    return requests.filter((req) => {
-      if (req.status === 'cancelled' || req.status === 'confirmed') return false;
+    return discoveryRequests.filter((req) => {
       if (selectedRestaurantId !== 'all' && req.restaurantId !== selectedRestaurantId) {
         return false;
       }
@@ -39,7 +68,7 @@ export const DiscoverPage: React.FC = () => {
       }
       return true;
     });
-  }, [requests, restaurants, selectedRestaurantId, trustedOnly, searchTerm]);
+  }, [discoveryRequests, restaurants, selectedRestaurantId, trustedOnly, searchTerm]);
 
   const handleJoin = async (requestId: string) => {
     const req = requests.find((r) => r.id === requestId);
@@ -65,10 +94,10 @@ export const DiscoverPage: React.FC = () => {
     <div className="space-y-6 animate-fade-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#242424]">
+          <h1 className="type-page-heading">
             Discover Nearby Shared Requests
           </h1>
-          <p className="text-sm text-[#686868] mt-0.5">
+          <p className="type-section-subtitle mt-0.5">
             Active student requests around {currentLocation.clusterName}. Pick one matching your restaurant or start your own.
           </p>
         </div>
@@ -76,12 +105,62 @@ export const DiscoverPage: React.FC = () => {
         <button
           type="button"
           onClick={() => navigate('/restaurant/mcdonalds')}
-          className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold transition-colors"
+          className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white type-btn font-bold transition-colors"
         >
           <PlusCircle className="w-4 h-4" />
           <span>New Shared Request</span>
         </button>
       </div>
+
+      {/* Active Cart Summary Bar on Discover */}
+      {activeCart && activeCartBilling && (
+        <div className="p-3.5 rounded-2xl bg-[#FFF2E6] border border-[#FC8019]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <ShoppingBag className="w-4 h-4 text-[#E96B10] shrink-0 mt-0.5 sm:mt-0" />
+            <div>
+              <p className="type-body font-bold text-[#242424]">
+                {activeCart.restaurantName} cart · {activeCart.itemCount} item
+                {activeCart.itemCount > 1 ? 's' : ''} · ₹{activeCart.subtotal}
+              </p>
+              <p className="type-card-meta font-medium text-[#686868]">
+                {activeCartBilling.statusMessage}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              to={`/restaurant/${activeCart.restaurantId}${
+                activeCartRequest ? `?joinRequest=${activeCartRequest.id}` : ''
+              }`}
+              className="px-3.5 py-2 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] type-btn font-bold"
+            >
+              View Cart ({activeCart.itemCount})
+            </Link>
+            {activeCartBilling.showBillingCta && (
+              <button
+                type="button"
+                disabled={!activeCartBilling.canProceedToBilling}
+                aria-disabled={!activeCartBilling.canProceedToBilling}
+                onClick={() => {
+                  if (
+                    activeCartBilling.canProceedToBilling &&
+                    activeCartBilling.checkoutPath
+                  ) {
+                    navigate(activeCartBilling.checkoutPath);
+                  }
+                }}
+                className={`px-4 py-2 rounded-xl type-btn font-bold transition-colors ${
+                  activeCartBilling.canProceedToBilling
+                    ? 'bg-[#16834A] hover:bg-emerald-700 text-white'
+                    : 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                }`}
+              >
+                Proceed to Billing →
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="bg-white rounded-2xl border border-[#F0E6DC] p-4 space-y-3">
@@ -93,14 +172,14 @@ export const DiscoverPage: React.FC = () => {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search restaurant, student name, or PG/flat cluster..."
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-[#F0E6DC] focus:outline-none focus:border-[#FC8019]"
+              className="w-full pl-9 pr-3 py-2 type-body rounded-xl border border-[#F0E6DC] focus:outline-none focus:border-[#FC8019]"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setTrustedOnly((v) => !v)}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border type-card-meta font-bold transition-colors ${
               trustedOnly
                 ? 'bg-emerald-50 border-emerald-300 text-[#16834A]'
                 : 'bg-[#FFF9F3] border-[#F0E6DC] text-[#242424]'
@@ -116,7 +195,7 @@ export const DiscoverPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setSelectedRestaurantId('all')}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-colors ${
+            className={`px-3.5 py-1.5 rounded-full type-card-meta font-semibold shrink-0 transition-colors ${
               selectedRestaurantId === 'all'
                 ? 'bg-[#242424] text-white'
                 : 'bg-[#FFF9F3] text-[#686868] border border-[#F0E6DC]'
@@ -129,7 +208,7 @@ export const DiscoverPage: React.FC = () => {
               key={r.id}
               type="button"
               onClick={() => setSelectedRestaurantId(r.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-colors ${
+              className={`px-3.5 py-1.5 rounded-full type-card-meta font-semibold shrink-0 transition-colors ${
                 selectedRestaurantId === r.id
                   ? 'bg-[#FC8019] text-white'
                   : 'bg-[#FFF9F3] text-[#686868] border border-[#F0E6DC]'
@@ -144,10 +223,10 @@ export const DiscoverPage: React.FC = () => {
       {/* Results */}
       {filteredRequests.length === 0 ? (
         <div className="bg-white rounded-2xl border border-[#F0E6DC] p-8 text-center space-y-3">
-          <p className="text-base font-bold text-[#242424]">
+          <p className="type-restaurant-title">
             No matching requests for these filters
           </p>
-          <p className="text-sm text-[#686868] max-w-md mx-auto">
+          <p className="type-section-subtitle max-w-md mx-auto">
             You can clear filters or pick a restaurant to create a new 5 or 10 minute shared delivery request.
           </p>
           <button
@@ -157,13 +236,13 @@ export const DiscoverPage: React.FC = () => {
               setTrustedOnly(false);
               setSearchTerm('');
             }}
-            className="px-4 py-2 rounded-xl bg-[#FFF2E6] text-[#E96B10] text-xs font-bold"
+            className="px-4 py-2 rounded-xl bg-[#FFF2E6] text-[#E96B10] type-btn font-bold"
           >
             Reset Filters
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 lg:gap-5">
           {filteredRequests.map((req) => (
             <SharedRequestCard
               key={req.id}

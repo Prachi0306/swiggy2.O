@@ -127,8 +127,8 @@ export interface DemoPersona {
   accommodationCluster: string;
   accommodationLabel: string;
   trustGroup: TrustGroup;
-  approximateLatitude: number;
-  approximateLongitude: number;
+  approximateLatitude?: number;
+  approximateLongitude?: number;
   coords: MapCoords;
   locationId?: string;
   defaultPreference?: MatchingPreference;
@@ -148,6 +148,7 @@ export interface SharedRequest {
   lifecycleStage?: GroupLifecycleStage;
   createdAt: string;
   expiresAt?: string;
+  expiredAt?: string;
   remainingSeconds: number;
   minParticipants: number;
   maxParticipants: number;

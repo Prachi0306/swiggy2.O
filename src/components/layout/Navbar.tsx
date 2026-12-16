@@ -77,21 +77,21 @@ export const Navbar: React.FC = () => {
   return (
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-[#F0E6DC]">
-        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="app-container h-16 flex items-center justify-between gap-2 lg:gap-4">
           {/* Left: Brand + Location */}
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-            <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-              <div className="w-9 h-9 rounded-xl bg-[#FC8019] text-white flex items-center justify-center shadow-sm group-hover:bg-[#E96B10] transition-colors">
+          <div className="flex items-center gap-2.5 lg:gap-3.5 flex-1 min-w-0">
+            <Link to="/" className="flex items-center gap-2 shrink-0 group min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#FC8019] text-white flex items-center justify-center shadow-sm group-hover:bg-[#E96B10] transition-colors shrink-0">
                 <UtensilsCrossed className="w-5 h-5" />
               </div>
-              <div className="leading-tight">
-                <span className="block text-sm sm:text-base font-extrabold text-[#242424] tracking-tight">
+              <div className="leading-tight min-w-0">
+                <span className="block text-sm xl:text-base font-extrabold text-[#242424] tracking-tight whitespace-nowrap truncate">
                   Nearby Shared Delivery
                 </span>
-                <span className="hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-[#686868]">
+                <span className="hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-[#686868] whitespace-nowrap">
                   <span>Food for Thought 2.0</span>
                   <span
-                    className={`inline-block w-1.5 h-1.5 rounded-full ${
+                    className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
                       connectionStatus === 'connected'
                         ? 'bg-[#16834A]'
                         : connectionStatus === 'error'
@@ -107,10 +107,11 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => setLocModalOpen(true)}
-              className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] hover:border-[#FC8019] transition-colors text-left max-w-[220px]"
+              title={customLocationLabel}
+              className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] hover:border-[#FC8019] transition-colors text-left min-w-0 shrink max-w-[190px] lg:max-w-[140px] xl:max-w-[240px] min-[1440px]:max-w-[300px]"
             >
               <MapPin className="w-4 h-4 text-[#FC8019] shrink-0" />
-              <span className="text-xs font-semibold text-[#242424] truncate">
+              <span className="min-w-0 flex-1 type-location font-semibold text-[#242424] truncate">
                 {customLocationLabel}
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-[#686868] shrink-0" />
@@ -118,7 +119,7 @@ export const Navbar: React.FC = () => {
           </div>
 
           {/* Center: Desktop Nav */}
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1.5 shrink-0">
             {navLinks.map((item) => {
               const Icon = item.icon;
               const isActive =
@@ -129,16 +130,16 @@ export const Navbar: React.FC = () => {
                 <Link
                   key={item.to}
                   to={item.to}
-                  className={`relative flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                  className={`relative flex items-center gap-1.5 px-2 xl:px-3.5 py-2 rounded-xl type-nav-link font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     isActive
                       ? 'bg-[#FFF2E6] text-[#E96B10]'
                       : 'text-[#686868] hover:text-[#242424] hover:bg-[#FFF9F3]'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-4 h-4 shrink-0" />
                   <span>{item.label}</span>
                   {item.badge ? (
-                    <span className="ml-1 px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-[#FC8019] text-white">
+                    <span className="ml-0.5 px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-[#FC8019] text-white shrink-0 leading-none">
                       {item.badge}
                     </span>
                   ) : null}
@@ -148,13 +149,13 @@ export const Navbar: React.FC = () => {
           </nav>
 
           {/* Right: Active Cart + Notifications + Session Persona Switcher */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {activeCart && (
               <Link
                 to={`/restaurant/${activeCart.restaurantId}`}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF2E6] border border-[#FC8019]/40 text-xs font-bold text-[#E96B10] hover:bg-[#FFE8D1] transition-colors"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-xl bg-[#FFF2E6] border border-[#FC8019]/40 type-card-meta font-bold text-[#E96B10] hover:bg-[#FFE8D1] transition-colors whitespace-nowrap shrink-0"
               >
-                <ShoppingBag className="w-3.5 h-3.5" />
+                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {activeCart.itemCount} · ₹{activeCart.subtotal}
                 </span>
@@ -233,11 +234,11 @@ export const Navbar: React.FC = () => {
                 >
                   {profile.initials}
                 </div>
-                <div className="hidden sm:block text-left leading-tight">
-                  <span className="block text-xs font-bold text-[#242424]">
+                <div className="hidden sm:block text-left leading-tight max-w-[96px] xl:max-w-[130px] min-w-0">
+                  <span className="block text-[13px] font-bold text-[#242424] truncate">
                     {profile.name}
                   </span>
-                  <span className="block text-[10px] text-[#686868]">
+                  <span className="hidden xl:block text-[11px] text-[#686868] truncate">
                     Demo User · Switch
                   </span>
                 </div>

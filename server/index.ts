@@ -1,5 +1,5 @@
 import cors from 'cors';
-import express from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import { createDatabase } from './db';
 import { createApiRouter } from './routes/api';
 import { expireStaleRequests } from './services/requestService';
@@ -13,6 +13,17 @@ export function createApp(dbPath?: string) {
   app.use(cors());
   app.use(express.json());
   app.use('/api', createApiRouter(db));
+
+  // Ensure unexpected middleware errors (e.g. malformed JSON body) always return JSON rather than HTML 500
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    console.error(`[Express Error] ${req.method} ${req.originalUrl}:`, err);
+    const status =
+      typeof (err as { status?: unknown })?.status === 'number'
+        ? ((err as { status: number }).status)
+        : 500;
+    const message = err instanceof Error ? err.message : 'Internal server error';
+    res.status(status).json({ error: message });
+  });
 
   return { app, db };
 }

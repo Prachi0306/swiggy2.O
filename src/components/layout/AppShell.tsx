@@ -16,8 +16,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
       {/* Explicit backend connection failure state — never silently falls back to mock data */}
       {connectionStatus === 'error' && (
-        <div className="bg-red-50 border-b border-red-200 px-4 py-3">
-          <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <div className="bg-red-50 border-b border-red-200 py-3">
+          <div className="app-container flex flex-col sm:flex-row sm:items-center justify-between gap-2 type-card-meta">
             <div className="flex items-start gap-2 text-red-800">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
@@ -28,7 +28,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <button
               type="button"
               onClick={() => void refreshAll()}
-              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white font-bold shrink-0"
+              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white type-btn font-bold shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Retry Connection</span>
@@ -37,14 +37,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </div>
       )}
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 pt-5 pb-28 lg:pb-12">
+      <main className="flex-1 app-container pt-6 pb-28 lg:pb-12">
         {connectionStatus === 'loading' ? (
           <div className="bg-white rounded-3xl border border-[#F0E6DC] p-12 text-center space-y-3">
             <Loader2 className="w-7 h-7 text-[#FC8019] animate-spin mx-auto" />
-            <p className="text-sm font-bold text-[#242424]">
+            <p className="type-body font-bold text-[#242424]">
               Connecting to Nearby Shared Delivery server...
             </p>
-            <p className="text-xs text-[#686868]">
+            <p className="type-card-meta text-[#686868]">
               Loading live student requests, carts, and orders from SQLite.
             </p>
           </div>
@@ -53,8 +53,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         )}
       </main>
 
-      <footer className="border-t border-[#F0E6DC] bg-white/70 py-4 px-4 pb-20 lg:pb-4">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs text-[#686868]">
+      <footer className="border-t border-[#F0E6DC] bg-white/70 py-4 pb-20 lg:pb-4">
+        <div className="app-container flex flex-wrap items-center justify-between gap-3 type-card-meta text-[#686868]">
           <span>
             Nearby Shared Delivery — Interactive Multi-User Prototype for Swiggy Food for Thought 2.0.
           </span>
@@ -65,7 +65,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <button
               type="button"
               onClick={() => setDemoOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFF2E6] hover:bg-[#FFE6CE] text-[#E96B10] font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FFF2E6] hover:bg-[#FFE6CE] text-[#E96B10] type-btn font-bold transition-colors"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Judge Scenario Controls</span>

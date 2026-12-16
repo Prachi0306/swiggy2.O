@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -37,7 +37,20 @@ export const CreateRequestPage: React.FC = () => {
   const [preference, setPreference] = useState<MatchingPreference>(
     profile.defaultPreference
   );
+  const prefDirtyRef = useRef(false);
+  const lastProfileIdRef = useRef(profile.id);
+
+  useEffect(() => {
+    if (lastProfileIdRef.current !== profile.id) {
+      lastProfileIdRef.current = profile.id;
+      prefDirtyRef.current = false;
+      setPreference(profile.defaultPreference);
+    } else if (!prefDirtyRef.current) {
+      setPreference(profile.defaultPreference);
+    }
+  }, [profile.id, profile.defaultPreference]);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   if (!restaurant) {
     return (
@@ -91,7 +104,8 @@ export const CreateRequestPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current || submitting) return;
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const created = await createSharedRequest({
@@ -103,30 +117,31 @@ export const CreateRequestPage: React.FC = () => {
         navigate(`/matching/${restaurant.id}/${created.id}`);
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 animate-fade-up">
+    <div className="max-w-5xl mx-auto space-y-6 animate-fade-up">
       <button
         type="button"
         onClick={() => navigate(`/restaurant/${restaurant.id}`)}
-        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#686868] hover:text-[#242424]"
+        className="inline-flex items-center gap-1.5 type-card-meta font-bold text-[#686868] hover:text-[#242424]"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>Back to {restaurant.name}</span>
       </button>
 
       <div>
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FFF2E6] text-[#E96B10] text-xs font-bold mb-2">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF2E6] text-[#E96B10] type-card-meta font-bold mb-2">
           <Sparkles className="w-3.5 h-3.5" />
           <span>Customer-initiated matching</span>
         </span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#242424]">
+        <h1 className="type-page-heading">
           Create Shared Delivery Request
         </h1>
-        <p className="text-sm text-[#686868] mt-1">
+        <p className="type-section-subtitle mt-1">
           Let nearby students ordering from {restaurant.name} discover your request. Your cart and payment remain completely separate.
         </p>
       </div>
@@ -145,17 +160,17 @@ export const CreateRequestPage: React.FC = () => {
                 />
               </div>
               <div>
-                <p className="text-xs font-semibold text-[#686868]">
+                <p className="text-[13px] font-semibold text-[#686868]">
                   Selected Restaurant
                 </p>
-                <h2 className="text-base font-extrabold text-[#242424]">
+                <h2 className="type-restaurant-title">
                   {restaurant.name}
                 </h2>
               </div>
             </div>
 
             <div className="text-right">
-              <p className="text-[11px] text-[#686868]">Solo delivery fee</p>
+              <p className="text-xs text-[#686868]">Solo delivery fee</p>
               <p className="text-base font-extrabold text-[#242424]">
                 ₹{restaurant.individualDeliveryFee}
               </p>
@@ -163,14 +178,14 @@ export const CreateRequestPage: React.FC = () => {
           </div>
 
           <div>
-            <p className="text-xs font-bold text-[#242424] mb-2">
+            <p className="text-[13px] font-bold text-[#242424] mb-2">
               Your Selected Items (Private to you)
             </p>
             <div className="space-y-1.5">
               {cartItems.map(({ item, quantity }) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between text-xs py-1"
+                  className="flex items-center justify-between text-[13px] sm:text-sm py-1"
                 >
                   <span className="text-[#242424] font-medium">
                     {quantity} × {item.name}
@@ -181,7 +196,7 @@ export const CreateRequestPage: React.FC = () => {
                 </div>
               ))}
             </div>
-            <div className="flex items-center justify-between text-xs pt-2 mt-2 border-t border-dashed border-[#F0E6DC]">
+            <div className="flex items-center justify-between text-sm pt-2 mt-2 border-t border-dashed border-[#F0E6DC]">
               <span className="text-[#686868]">Your food subtotal</span>
               <span className="font-extrabold text-[#242424]">₹{subtotal}</span>
             </div>
@@ -194,7 +209,7 @@ export const CreateRequestPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2 mb-2.5">
               <Clock className="w-4 h-4 text-[#FC8019]" />
-              <h3 className="text-sm font-bold text-[#242424]">
+              <h3 className="text-[15px] font-bold text-[#242424]">
                 1. Matching Window
               </h3>
             </div>
@@ -213,16 +228,16 @@ export const CreateRequestPage: React.FC = () => {
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-extrabold text-[#242424]">
+                      <span className="text-[15px] font-extrabold text-[#242424]">
                         {mins} minutes
                       </span>
                       {mins === 10 && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#E96B10] border border-[#FC8019]/30">
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#E96B10] border border-[#FC8019]/30">
                           Recommended
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[#686868] mt-1">
+                    <p className="text-[13px] text-[#686868] mt-1">
                       {mins === 5
                         ? 'Quick match when you want food faster'
                         : 'Higher chance of matching 2–3 students'}
@@ -237,14 +252,17 @@ export const CreateRequestPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2 mb-2.5">
               <Users className="w-4 h-4 text-[#FC8019]" />
-              <h3 className="text-sm font-bold text-[#242424]">
+              <h3 className="text-[15px] font-bold text-[#242424]">
                 2. Matching Preference
               </h3>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => setPreference('trusted_first')}
+                onClick={() => {
+                  prefDirtyRef.current = true;
+                  setPreference('trusted_first');
+                }}
                 className={`p-3.5 rounded-xl border text-left transition-all ${
                   preference === 'trusted_first'
                     ? 'border-[#16834A] bg-emerald-50/70'
@@ -253,18 +271,21 @@ export const CreateRequestPage: React.FC = () => {
               >
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#16834A]" />
-                  <span className="text-sm font-extrabold text-[#242424]">
+                  <span className="text-[15px] font-extrabold text-[#242424]">
                     Trusted Circle First
                   </span>
                 </div>
-                <p className="text-xs text-[#686868] mt-1">
+                <p className="text-[13px] text-[#686868] mt-1">
                   Prioritises students from your same PG, shared apartment, or known student circle.
                 </p>
               </button>
 
               <button
                 type="button"
-                onClick={() => setPreference('nearby_all')}
+                onClick={() => {
+                  prefDirtyRef.current = true;
+                  setPreference('nearby_all');
+                }}
                 className={`p-3.5 rounded-xl border text-left transition-all ${
                   preference === 'nearby_all'
                     ? 'border-[#FC8019] bg-[#FFF2E6]'
@@ -273,11 +294,11 @@ export const CreateRequestPage: React.FC = () => {
               >
                 <div className="flex items-center gap-2">
                   <Users className="w-4 h-4 text-[#FC8019]" />
-                  <span className="text-sm font-extrabold text-[#242424]">
+                  <span className="text-[15px] font-extrabold text-[#242424]">
                     Nearby Students
                   </span>
                 </div>
-                <p className="text-xs text-[#686868] mt-1">
+                <p className="text-[13px] text-[#686868] mt-1">
                   Includes all compatible students within your nearby PG and rented flat cluster.
                 </p>
               </button>
@@ -288,10 +309,10 @@ export const CreateRequestPage: React.FC = () => {
           <div className="p-3.5 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] flex items-start gap-3">
             <MapPin className="w-4 h-4 text-[#FC8019] shrink-0 mt-0.5" />
             <div>
-              <p className="text-xs font-bold text-[#242424]">
+              <p className="text-[13px] font-bold text-[#242424]">
                 Approximate delivery area: {customLocationLabel}
               </p>
-              <p className="text-xs text-[#686868] mt-0.5">
+              <p className="text-[13px] text-[#686868] mt-0.5">
                 {currentLocation.clusterName} · {currentLocation.radiusLabel}
               </p>
             </div>
@@ -301,10 +322,10 @@ export const CreateRequestPage: React.FC = () => {
           <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-start gap-3">
             <Lock className="w-4 h-4 text-[#16834A] shrink-0 mt-0.5" />
             <div>
-              <p className="text-xs font-bold text-[#242424]">
+              <p className="text-[13px] font-bold text-[#242424]">
                 Request Visibility &amp; Privacy
               </p>
-              <p className="text-xs text-[#686868] mt-0.5">
+              <p className="text-[13px] text-[#686868] mt-0.5">
                 Your request shares only your restaurant preference ({restaurant.name}) and approximate cluster area. Your exact flat/room number, phone number, and food order are never exposed publicly.
               </p>
             </div>
@@ -316,13 +337,13 @@ export const CreateRequestPage: React.FC = () => {
 
         {/* Submit CTA */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-          <p className="text-xs text-[#686868]">
+          <p className="text-[13px] text-[#686868]">
             You can cancel anytime or fall back to solo ordering if no match is found.
           </p>
           <button
             type="submit"
             disabled={submitting}
-            className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white font-extrabold text-sm transition-colors shadow-sm"
+            className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white font-bold text-sm sm:text-[15px] transition-colors shadow-sm"
           >
             {submitting ? 'Creating Request...' : 'Create Shared Request'}
           </button>

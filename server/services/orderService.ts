@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { resolveCanonicalClusterLabel } from '../db';
 import {
   ApiError,
   expireStaleRequests,
@@ -246,7 +247,7 @@ export function confirmOrder(
 
       const activeParts = db
         .prepare(
-          `SELECT p.*, u.accommodation_cluster, u.trust_group,
+          `SELECT p.*, u.accommodation_cluster, u.location_id, u.trust_group,
                   u.approximate_latitude, u.approximate_longitude, u.coords_x, u.coords_y
            FROM participants p
            JOIN users u ON u.id = p.user_id
@@ -262,6 +263,7 @@ export function confirmOrder(
         route_detour_km: number;
         delivery_allocation: number;
         accommodation_cluster: string;
+        location_id: string;
         trust_group: string;
         approximate_latitude: number;
         approximate_longitude: number;
@@ -328,7 +330,7 @@ export function confirmOrder(
         .map((p, idx) => ({
           id: `stop-${p.user_id}`,
           label: `Nearby Stop #${idx + 1} (${p.trust_group})`,
-          areaLabel: p.accommodation_cluster,
+          areaLabel: resolveCanonicalClusterLabel(p.location_id, p.accommodation_cluster),
           isCurrentUser: false,
           completed: false,
           etaMinutes: 24 + idx * 5,
@@ -480,7 +482,24 @@ function formatOrderRow(
       minute: '2-digit',
     }),
     trackingStageIndex: row.tracking_stage_index,
-    stops: JSON.parse(row.stops_json),
+    stops: (
+      JSON.parse(row.stops_json) as Array<{
+        id: string;
+        label: string;
+        areaLabel: string;
+        isCurrentUser: boolean;
+        completed: boolean;
+        etaMinutes: number;
+        coords: { x: number; y: number };
+      }>
+    ).map((stop) =>
+      stop.isCurrentUser
+        ? stop
+        : {
+            ...stop,
+            areaLabel: resolveCanonicalClusterLabel(null, stop.areaLabel),
+          }
+    ),
     participantCount: row.participant_count,
   };
 }
@@ -511,46 +530,78 @@ export function listOrdersForUser(db: DatabaseSync, userId: string) {
 
 export function advanceOrderStage(db: DatabaseSync, orderId: string, userId: string) {
   getUserOrThrow(db, userId);
-  const row = db
-    .prepare('SELECT * FROM orders WHERE id = ? AND user_id = ?')
-    .get(orderId, userId) as unknown as OrderDbRow | undefined;
 
-  if (!row) {
-    throw new ApiError(404, 'Order not found for current user.');
+  const computeUpdatedStops = (
+    rawStopsJson: string,
+    isShared: boolean,
+    nextStage: number
+  ) => {
+    const stops = JSON.parse(rawStopsJson) as Array<{
+      id: string;
+      label: string;
+      areaLabel: string;
+      isCurrentUser: boolean;
+      completed: boolean;
+      etaMinutes: number;
+      coords: { x: number; y: number };
+    }>;
+
+    return stops.map((stop, idx) => {
+      if (!isShared) {
+        return nextStage >= 4 ? { ...stop, completed: true } : stop;
+      }
+      if (nextStage >= 6) return { ...stop, completed: true };
+      if (nextStage === 5 && !stop.isCurrentUser && idx === 0) {
+        return { ...stop, completed: true };
+      }
+      return stop;
+    });
+  };
+
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const row = db
+      .prepare('SELECT * FROM orders WHERE id = ? AND user_id = ?')
+      .get(orderId, userId) as unknown as OrderDbRow | undefined;
+
+    if (!row) {
+      throw new ApiError(404, 'Order not found for current user.');
+    }
+
+    const maxStage = row.is_shared === 1 ? 6 : 4;
+    const nextStage = Math.min(maxStage, row.tracking_stage_index + 1);
+    const nextOrderStatus = nextStage >= maxStage ? 'Delivered' : 'In Transit';
+
+    const updateStmt = db.prepare(
+      `UPDATE orders SET tracking_stage_index = ?, stops_json = ?, order_status = ? WHERE id = ?`
+    );
+
+    if (row.is_shared === 1 && row.request_id) {
+      // Advance trip stage across all separate orders belonging to the same coordinated shared trip
+      const coOrders = db
+        .prepare('SELECT * FROM orders WHERE request_id = ? AND is_shared = 1')
+        .all(row.request_id) as unknown as OrderDbRow[];
+
+      for (const co of coOrders) {
+        const syncedStage = Math.max(co.tracking_stage_index, nextStage);
+        const syncedStatus = syncedStage >= 6 ? 'Delivered' : 'In Transit';
+        const updatedStops = computeUpdatedStops(co.stops_json, true, syncedStage);
+        updateStmt.run(syncedStage, JSON.stringify(updatedStops), syncedStatus, co.id);
+      }
+    } else {
+      const updatedStops = computeUpdatedStops(row.stops_json, false, nextStage);
+      updateStmt.run(nextStage, JSON.stringify(updatedStops), nextOrderStatus, row.id);
+    }
+
+    const rest = getRestaurantOrThrow(db, row.restaurant_id);
+    const updated = db
+      .prepare('SELECT * FROM orders WHERE id = ?')
+      .get(orderId) as unknown as OrderDbRow;
+
+    db.exec('COMMIT;');
+    return formatOrderRow(updated, rest);
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
   }
-
-  const maxStage = row.is_shared === 1 ? 6 : 4;
-  const nextStage = Math.min(maxStage, row.tracking_stage_index + 1);
-  const stops = JSON.parse(row.stops_json) as Array<{
-    id: string;
-    label: string;
-    areaLabel: string;
-    isCurrentUser: boolean;
-    completed: boolean;
-    etaMinutes: number;
-    coords: { x: number; y: number };
-  }>;
-
-  const updatedStops = stops.map((stop, idx) => {
-    if (row.is_shared !== 1) {
-      return nextStage >= 4 ? { ...stop, completed: true } : stop;
-    }
-    if (nextStage >= 6) return { ...stop, completed: true };
-    if (nextStage === 5 && !stop.isCurrentUser && idx === 0) {
-      return { ...stop, completed: true };
-    }
-    return stop;
-  });
-
-  const nextOrderStatus = nextStage >= maxStage ? 'Delivered' : 'In Transit';
-
-  db.prepare(
-    `UPDATE orders SET tracking_stage_index = ?, stops_json = ?, order_status = ? WHERE id = ? AND user_id = ?`
-  ).run(nextStage, JSON.stringify(updatedStops), nextOrderStatus, orderId, userId);
-
-  const rest = getRestaurantOrThrow(db, row.restaurant_id);
-  const updated = db
-    .prepare('SELECT * FROM orders WHERE id = ?')
-    .get(orderId) as unknown as OrderDbRow;
-  return formatOrderRow(updated, rest);
 }

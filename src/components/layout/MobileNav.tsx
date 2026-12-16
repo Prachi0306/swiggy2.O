@@ -5,9 +5,9 @@ import { useApp } from '../../context/AppContext';
 
 export const MobileNav: React.FC = () => {
   const location = useLocation();
-  const { requests } = useApp();
+  const { myRequests } = useApp();
 
-  const activeUserRequests = requests.filter(
+  const activeUserRequests = myRequests.filter(
     (r) => r.isUserInvolved && (r.status === 'waiting' || r.status === 'ready')
   ).length;
 

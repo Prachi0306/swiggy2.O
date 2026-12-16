@@ -4,6 +4,7 @@ import {
   STUDENT_LOCATION_PRESETS,
   refreshUntouchedSeededSamples,
   resetAndSeedDatabase,
+  resolveCanonicalClusterLabel,
 } from '../db';
 import { buildIllustrativeTiers } from '../utils/costAllocation';
 import {
@@ -39,6 +40,41 @@ function getCurrentUserId(req: Request): string {
   return userId;
 }
 
+function serializeCurrentUser(u: {
+  id: string;
+  name: string;
+  initials: string;
+  avatar_color: string;
+  accommodation_cluster: string;
+  accommodation_label: string;
+  trust_group: string;
+  approximate_latitude: number;
+  approximate_longitude: number;
+  coords_x: number;
+  coords_y: number;
+  location_id: string;
+  default_preference: string;
+  share_approximate_area_only: number;
+  hide_exact_flat_number: number;
+}) {
+  return {
+    id: u.id,
+    name: u.name,
+    initials: u.initials,
+    avatarColor: u.avatar_color,
+    accommodationCluster: u.accommodation_cluster,
+    accommodationLabel: u.accommodation_label,
+    trustGroup: u.trust_group,
+    approximateLatitude: u.approximate_latitude,
+    approximateLongitude: u.approximate_longitude,
+    coords: { x: u.coords_x, y: u.coords_y },
+    locationId: u.location_id,
+    defaultPreference: u.default_preference,
+    shareApproximateAreaOnly: u.share_approximate_area_only === 1,
+    hideExactFlatNumber: u.hide_exact_flat_number === 1,
+  };
+}
+
 export function createApiRouter(db: DatabaseSync): Router {
   const router = Router();
 
@@ -56,12 +92,14 @@ export function createApiRouter(db: DatabaseSync): Router {
         name: u.name,
         initials: u.initials,
         avatarColor: u.avatar_color,
-        accommodationCluster: u.accommodation_cluster,
+        accommodationCluster: resolveCanonicalClusterLabel(
+          String(u.location_id ?? ''),
+          String(u.accommodation_cluster ?? '')
+        ),
         accommodationLabel: u.accommodation_label,
         trustGroup: u.trust_group,
-        approximateLatitude: u.approximate_latitude,
-        approximateLongitude: u.approximate_longitude,
         coords: { x: u.coords_x, y: u.coords_y },
+        locationId: u.location_id,
         isDemoPersona: u.is_demo_persona === 1,
       })),
     });
@@ -85,22 +123,7 @@ export function createApiRouter(db: DatabaseSync): Router {
       const carts = getUserCarts(db, userId);
 
       res.json({
-        currentUser: {
-          id: currentUserRow.id,
-          name: currentUserRow.name,
-          initials: currentUserRow.initials,
-          avatarColor: currentUserRow.avatar_color,
-          accommodationCluster: currentUserRow.accommodation_cluster,
-          accommodationLabel: currentUserRow.accommodation_label,
-          trustGroup: currentUserRow.trust_group,
-          approximateLatitude: currentUserRow.approximate_latitude,
-          approximateLongitude: currentUserRow.approximate_longitude,
-          coords: { x: currentUserRow.coords_x, y: currentUserRow.coords_y },
-          locationId: currentUserRow.location_id,
-          defaultPreference: currentUserRow.default_preference,
-          shareApproximateAreaOnly: currentUserRow.share_approximate_area_only === 1,
-          hideExactFlatNumber: currentUserRow.hide_exact_flat_number === 1,
-        },
+        currentUser: serializeCurrentUser(currentUserRow),
         locations: STUDENT_LOCATION_PRESETS.map((loc) => ({
           id: loc.id,
           name: loc.name,
@@ -116,11 +139,15 @@ export function createApiRouter(db: DatabaseSync): Router {
           name: u.name,
           initials: u.initials,
           avatarColor: u.avatar_color,
-          accommodationCluster: u.accommodation_cluster,
+          accommodationCluster:
+            u.id === userId
+              ? u.accommodation_cluster
+              : resolveCanonicalClusterLabel(
+                  String(u.location_id ?? ''),
+                  String(u.accommodation_cluster ?? '')
+                ),
           accommodationLabel: u.accommodation_label,
           trustGroup: u.trust_group,
-          approximateLatitude: u.approximate_latitude,
-          approximateLongitude: u.approximate_longitude,
           coords: { x: u.coords_x, y: u.coords_y },
           locationId: u.location_id,
           isDemoPersona: u.is_demo_persona === 1,
@@ -163,6 +190,16 @@ export function createApiRouter(db: DatabaseSync): Router {
   });
 
   // User location & preferences endpoints (persisted per user in SQLite)
+  router.get('/users/me', (req, res, next) => {
+    try {
+      const userId = getCurrentUserId(req);
+      const user = getUserOrThrow(db, userId);
+      res.json({ currentUser: serializeCurrentUser(user) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.patch('/users/me/location', (req, res, next) => {
     try {
       const userId = getCurrentUserId(req);
@@ -173,24 +210,7 @@ export function createApiRouter(db: DatabaseSync): Router {
         throw new ApiError(400, 'locationId is required.');
       }
       const updated = updateUserLocation(db, { userId, locationId, customLabel });
-      res.json({
-        currentUser: {
-          id: updated.id,
-          name: updated.name,
-          initials: updated.initials,
-          avatarColor: updated.avatar_color,
-          accommodationCluster: updated.accommodation_cluster,
-          accommodationLabel: updated.accommodation_label,
-          trustGroup: updated.trust_group,
-          approximateLatitude: updated.approximate_latitude,
-          approximateLongitude: updated.approximate_longitude,
-          coords: { x: updated.coords_x, y: updated.coords_y },
-          locationId: updated.location_id,
-          defaultPreference: updated.default_preference,
-          shareApproximateAreaOnly: updated.share_approximate_area_only === 1,
-          hideExactFlatNumber: updated.hide_exact_flat_number === 1,
-        },
-      });
+      res.json({ currentUser: serializeCurrentUser(updated) });
     } catch (err) {
       next(err);
     }
@@ -205,24 +225,7 @@ export function createApiRouter(db: DatabaseSync): Router {
         shareApproximateAreaOnly: req.body?.shareApproximateAreaOnly,
         hideExactFlatNumber: req.body?.hideExactFlatNumber,
       });
-      res.json({
-        currentUser: {
-          id: updated.id,
-          name: updated.name,
-          initials: updated.initials,
-          avatarColor: updated.avatar_color,
-          accommodationCluster: updated.accommodation_cluster,
-          accommodationLabel: updated.accommodation_label,
-          trustGroup: updated.trust_group,
-          approximateLatitude: updated.approximate_latitude,
-          approximateLongitude: updated.approximate_longitude,
-          coords: { x: updated.coords_x, y: updated.coords_y },
-          locationId: updated.location_id,
-          defaultPreference: updated.default_preference,
-          shareApproximateAreaOnly: updated.share_approximate_area_only === 1,
-          hideExactFlatNumber: updated.hide_exact_flat_number === 1,
-        },
-      });
+      res.json({ currentUser: serializeCurrentUser(updated) });
     } catch (err) {
       next(err);
     }
@@ -443,11 +446,12 @@ export function createApiRouter(db: DatabaseSync): Router {
   });
 
   // Error handler
-  router.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  router.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof ApiError) {
       res.status(err.statusCode).json({ error: err.message });
       return;
     }
+    console.error(`[API 500] ${req.method} ${req.originalUrl}:`, err);
     const message = err instanceof Error ? err.message : 'Internal server error';
     res.status(500).json({ error: message });
   });

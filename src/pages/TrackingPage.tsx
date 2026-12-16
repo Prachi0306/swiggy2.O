@@ -33,9 +33,23 @@ const SOLO_STAGES = [
 
 export const TrackingPage: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
-  const { orders, profile, advanceOrderTracking } = useApp();
+  const { orders, requests, myRequests, profile, advanceOrderTracking } = useApp();
 
   const order = orders.find((o) => o.id === orderId) ?? orders[0];
+  const sharedReq = order?.sharedRequestId
+    ? myRequests.find((r) => r.id === order.sharedRequestId) ??
+      requests.find((r) => r.id === order.sharedRequestId)
+    : undefined;
+  const liveParticipantCount = sharedReq
+    ? sharedReq.participants.length
+    : order?.participantCount ?? 1;
+  const liveOrdersConfirmedCount = sharedReq
+    ? sharedReq.participants.filter((p) => p.hasConfirmed).length
+    : undefined;
+  const allTripOrdersConfirmed = sharedReq
+    ? sharedReq.lifecycleStage === 'SHARED_TRIP_CONFIRMED' ||
+      sharedReq.status === 'confirmed'
+    : undefined;
 
   if (!order) {
     return (
@@ -71,7 +85,13 @@ export const TrackingPage: React.FC = () => {
             </span>
             {order.tripId && (
               <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-[#16834A] border border-emerald-200">
-                Trip {order.tripId} · {order.participantCount} stops
+                Trip {order.tripId} · {liveParticipantCount} stops
+                {typeof liveOrdersConfirmedCount === 'number' &&
+                  ` · ${
+                    allTripOrdersConfirmed
+                      ? 'Shared Trip Confirmed'
+                      : `${liveOrdersConfirmedCount}/${liveParticipantCount} orders placed`
+                  }`}
               </span>
             )}
             <span className="text-xs text-[#686868]">
@@ -79,10 +99,10 @@ export const TrackingPage: React.FC = () => {
             </span>
           </div>
 
-          <h1 className="text-xl sm:text-2xl font-extrabold text-[#242424] pt-1">
+          <h1 className="type-section-heading sm:text-2xl pt-1">
             {isCompleted ? 'Delivered!' : currentStageLabel}
           </h1>
-          <p className="text-xs sm:text-sm text-[#686868]">
+          <p className="type-section-subtitle">
             {order.isShared
               ? 'One coordinated trip. Separate orders. Separate destinations.'
               : `Individual order from ${order.restaurantName}`}
@@ -91,7 +111,7 @@ export const TrackingPage: React.FC = () => {
 
         <div className="flex items-center gap-3 self-start sm:self-auto">
           <div className="px-4 py-2.5 rounded-2xl bg-[#FFF9F3] border border-[#F0E6DC] text-center">
-            <span className="block text-[10px] font-semibold text-[#686868]">
+            <span className="block text-xs font-semibold text-[#686868]">
               {isCompleted ? 'Status' : 'Est. arrival'}
             </span>
             <span className="text-base font-extrabold text-[#242424] inline-flex items-center gap-1">
@@ -104,7 +124,7 @@ export const TrackingPage: React.FC = () => {
             <button
               type="button"
               onClick={() => advanceOrderTracking(order.id)}
-              className="px-4 py-2.5 rounded-2xl bg-[#242424] hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+              className="px-4 py-2.5 rounded-2xl bg-[#242424] hover:bg-black text-white text-sm font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               <FastForward className="w-3.5 h-3.5" />
               <span>Next Trip Stage</span>
@@ -135,12 +155,12 @@ export const TrackingPage: React.FC = () => {
           {/* Drop-off Sequence */}
           <div className="bg-white rounded-2xl border border-[#F0E6DC] p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-[#242424]">
+              <h2 className="type-restaurant-title">
                 {order.isShared
                   ? 'Coordinated Multi-Stop Drop-Off Sequence'
                   : 'Delivery Destination'}
               </h2>
-              <span className="text-[11px] font-semibold text-[#16834A]">
+              <span className="type-card-meta font-semibold text-[#16834A]">
                 Separately packed bags
               </span>
             </div>
@@ -152,14 +172,14 @@ export const TrackingPage: React.FC = () => {
                   P
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-bold text-[#242424]">
+                  <p className="type-card-meta font-bold text-[#242424]">
                     Pickup: {order.restaurantName}
                   </p>
-                  <p className="text-[11px] text-[#686868]">
+                  <p className="text-xs sm:text-[13px] text-[#686868]">
                     {order.restaurantArea} · {order.participantCount} sealed order{order.participantCount > 1 ? 's' : ''}
                   </p>
                 </div>
-                <span className="text-[11px] font-bold text-[#16834A]">
+                <span className="type-card-meta font-bold text-[#16834A]">
                   {order.trackingStageIndex >= 3 ? 'Picked up' : 'Scheduled'}
                 </span>
               </div>
@@ -185,12 +205,12 @@ export const TrackingPage: React.FC = () => {
                     {stop.completed ? '✓' : idx + 1}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-[#242424]">
+                    <p className="type-card-meta font-bold text-[#242424]">
                       {stop.label}
                     </p>
-                    <p className="text-[11px] text-[#686868]">{stop.areaLabel}</p>
+                    <p className="text-xs sm:text-[13px] text-[#686868]">{stop.areaLabel}</p>
                   </div>
-                  <span className="text-[11px] font-bold text-[#686868] shrink-0">
+                  <span className="type-card-meta font-bold text-[#686868] shrink-0">
                     {stop.completed
                       ? 'Delivered'
                       : stop.isCurrentUser
@@ -207,7 +227,7 @@ export const TrackingPage: React.FC = () => {
         <div className="lg:col-span-5 space-y-5">
           {/* Timeline */}
           <div className="bg-white rounded-2xl border border-[#F0E6DC] p-4 sm:p-5 space-y-3">
-            <h2 className="text-sm font-bold text-[#242424] flex items-center gap-2">
+            <h2 className="type-restaurant-title flex items-center gap-2">
               <Truck className="w-4 h-4 text-[#FC8019]" />
               <span>Trip Progress</span>
             </h2>
@@ -230,7 +250,7 @@ export const TrackingPage: React.FC = () => {
                       {done ? <CheckCircle2 className="w-3.5 h-3.5" /> : idx + 1}
                     </div>
                     <span
-                      className={`text-xs ${
+                      className={`type-card-meta ${
                         done || current
                           ? 'font-bold text-[#242424]'
                           : 'text-[#686868]'
@@ -251,10 +271,10 @@ export const TrackingPage: React.FC = () => {
                 <UserCheck className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs font-bold text-[#242424]">
+                <p className="type-card-meta font-bold text-[#242424]">
                   {order.deliveryPartnerName} (Simulated Rider)
                 </p>
-                <p className="text-[11px] text-[#686868]">
+                <p className="text-xs sm:text-[13px] text-[#686868]">
                   {order.deliveryPartnerPhoneMasked} · Carrying separate sealed bags
                 </p>
               </div>

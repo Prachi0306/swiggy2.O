@@ -65,6 +65,30 @@ export const STUDENT_LOCATION_PRESETS: LocationPreset[] = [
   },
 ];
 
+export const GENERIC_SAFE_AREA_LABEL = 'Nearby Student Area';
+
+/**
+ * Resolves a canonical, privacy-safe accommodation cluster label for peer-visible views.
+ * Arbitrary user-entered custom labels are never exposed to other participants.
+ */
+export function resolveCanonicalClusterLabel(
+  locationId?: string | null,
+  rawLabel?: string | null
+): string {
+  if (locationId) {
+    const byId = STUDENT_LOCATION_PRESETS.find((loc) => loc.id === locationId);
+    if (byId) return byId.clusterName;
+  }
+  if (rawLabel) {
+    const trimmed = rawLabel.trim();
+    const byLabel = STUDENT_LOCATION_PRESETS.find(
+      (loc) => loc.clusterName === trimmed || loc.name === trimmed
+    );
+    if (byLabel) return byLabel.clusterName;
+  }
+  return GENERIC_SAFE_AREA_LABEL;
+}
+
 export function createDatabase(dbPath?: string): DatabaseSync {
   const resolvedPath = dbPath ?? path.join(DEFAULT_DB_DIR, 'nearby.sqlite');
   if (resolvedPath !== ':memory:') {
@@ -159,7 +183,8 @@ export function initSchema(db: DatabaseSync): void {
       infeasible_reason TEXT,
       lifecycle_stage TEXT NOT NULL DEFAULT 'WAITING_FOR_PARTICIPANTS',
       created_at TEXT NOT NULL,
-      expires_at TEXT NOT NULL
+      expires_at TEXT NOT NULL,
+      expired_at TEXT
     );
 
     CREATE TABLE IF NOT EXISTS participants (
@@ -254,6 +279,12 @@ export function initSchema(db: DatabaseSync): void {
   if (!reqColNames.has('lifecycle_stage')) {
     db.exec(
       `ALTER TABLE requests ADD COLUMN lifecycle_stage TEXT NOT NULL DEFAULT 'WAITING_FOR_PARTICIPANTS';`
+    );
+  }
+  if (!reqColNames.has('expired_at')) {
+    db.exec(`ALTER TABLE requests ADD COLUMN expired_at TEXT;`);
+    db.exec(
+      `UPDATE requests SET expired_at = expires_at WHERE status = 'expired' AND expired_at IS NULL;`
     );
   }
 

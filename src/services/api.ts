@@ -48,7 +48,10 @@ async function requestJson<T>(
       ...options,
       headers,
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
     throw new Error(
       'Unable to reach the Nearby Shared Delivery backend server. Ensure the API server is running on port 3001.'
     );
@@ -76,8 +79,20 @@ async function requestJson<T>(
 }
 
 export const apiClient = {
-  bootstrap(userId: string) {
-    return requestJson<BootstrapResponse>('/bootstrap', userId);
+  bootstrap(userId: string, signal?: AbortSignal) {
+    return requestJson<BootstrapResponse>('/bootstrap', userId, { signal });
+  },
+
+  getCarts(userId: string, signal?: AbortSignal) {
+    return requestJson<{ carts: BootstrapResponse['carts'] }>('/cart', userId, {
+      signal,
+    });
+  },
+
+  getMe(userId: string, signal?: AbortSignal) {
+    return requestJson<{ currentUser: DemoPersona }>('/users/me', userId, {
+      signal,
+    });
   },
 
   updateMyLocation(
@@ -129,23 +144,29 @@ export const apiClient = {
 
   listRequests(
     userId: string,
-    params?: { restaurantId?: string; preference?: MatchingPreference }
+    params?: { restaurantId?: string; preference?: MatchingPreference },
+    signal?: AbortSignal
   ) {
     const qs = new URLSearchParams();
     if (params?.restaurantId) qs.set('restaurantId', params.restaurantId);
     if (params?.preference) qs.set('preference', params.preference);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return requestJson<{ requests: SharedRequest[] }>(`/requests${suffix}`, userId);
+    return requestJson<{ requests: SharedRequest[] }>(`/requests${suffix}`, userId, {
+      signal,
+    });
   },
 
-  listMyRequests(userId: string) {
-    return requestJson<{ requests: SharedRequest[] }>('/requests/mine', userId);
+  listMyRequests(userId: string, signal?: AbortSignal) {
+    return requestJson<{ requests: SharedRequest[] }>('/requests/mine', userId, {
+      signal,
+    });
   },
 
-  getRequest(userId: string, requestId: string) {
+  getRequest(userId: string, requestId: string, signal?: AbortSignal) {
     return requestJson<{ request: SharedRequest }>(
       `/requests/${encodeURIComponent(requestId)}`,
-      userId
+      userId,
+      { signal }
     );
   },
 
@@ -195,8 +216,8 @@ export const apiClient = {
     );
   },
 
-  listOrders(userId: string) {
-    return requestJson<{ orders: Order[] }>('/orders', userId);
+  listOrders(userId: string, signal?: AbortSignal) {
+    return requestJson<{ orders: Order[] }>('/orders', userId, { signal });
   },
 
   createOrder(

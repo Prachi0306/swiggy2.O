@@ -1,6 +1,28 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, MapPin, Navigation, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+
+import { StudentLocation } from '../../types';
+
+const SEEDED_DEFAULT_AREA_LABELS = new Set([
+  'Narmada Residency PG, Kolar Rd',
+  'Maple Shared Apartments, Bawadiya',
+  'Shantiniketan Rented Flats, Neelbad',
+  'IIIT Study Circle — Kolar Rd Phase 2',
+  'MP Nagar Zone II (Opposite Corridor)',
+]);
+
+function getInitialCustomInput(label: string, locations: StudentLocation[]): string {
+  const trimmed = label.trim();
+  if (!trimmed) return '';
+  const isPresetDefault = locations.some(
+    (loc) => loc.name === trimmed || loc.clusterName === trimmed
+  );
+  if (isPresetDefault || SEEDED_DEFAULT_AREA_LABELS.has(trimmed)) {
+    return '';
+  }
+  return trimmed;
+}
 
 interface LocationModalProps {
   open: boolean;
@@ -10,15 +32,20 @@ interface LocationModalProps {
 export const LocationModal: React.FC<LocationModalProps> = ({ open, onClose }) => {
   const { locations, currentLocation, customLocationLabel, updateLocation } = useApp();
   const [selectedId, setSelectedId] = useState(currentLocation.id);
-  const [customText, setCustomText] = useState(customLocationLabel);
+  const [customText, setCustomText] = useState(() =>
+    getInitialCustomInput(customLocationLabel, locations)
+  );
   const [saving, setSaving] = useState(false);
+  const wasOpenRef = useRef(false);
 
+  // Sync form fields only when modal transitions open so background polling never overwrites active typing
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setSelectedId(currentLocation.id);
-      setCustomText(customLocationLabel);
+      setCustomText(getInitialCustomInput(customLocationLabel, locations));
     }
-  }, [open, currentLocation.id, customLocationLabel]);
+    wasOpenRef.current = open;
+  }, [open, currentLocation.id, customLocationLabel, locations]);
 
   if (!open) return null;
 
@@ -27,7 +54,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({ open, onClose }) =
     if (saving) return;
     setSaving(true);
     try {
-      await updateLocation(selectedId, customText);
+      await updateLocation(selectedId, customText.trim());
       onClose();
     } finally {
       setSaving(false);
@@ -71,7 +98,6 @@ export const LocationModal: React.FC<LocationModalProps> = ({ open, onClose }) =
                   type="button"
                   onClick={() => {
                     setSelectedId(loc.id);
-                    setCustomText(loc.name);
                   }}
                   className={`w-full text-left p-3 rounded-xl border transition-all flex items-start justify-between gap-2 ${
                     active
@@ -116,10 +142,13 @@ export const LocationModal: React.FC<LocationModalProps> = ({ open, onClose }) =
                 type="text"
                 value={customText}
                 onChange={(e) => setCustomText(e.target.value)}
-                placeholder="e.g. IIIT Bhopal Student Area"
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-[#F0E6DC] focus:outline-none focus:border-[#FC8019]"
+                placeholder="e.g. Bawadiya Kalan — Shared Apartments"
+                className="w-full pl-9 pr-3 py-2 text-sm text-[#242424] placeholder:text-gray-400 rounded-xl border border-[#F0E6DC] focus:outline-none focus:border-[#FC8019]"
               />
             </div>
+            <p className="text-[11px] text-[#686868] mt-1">
+              Your display area may be visible to nearby students. Do not enter flat or room numbers.
+            </p>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

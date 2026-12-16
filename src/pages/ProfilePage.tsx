@@ -27,12 +27,12 @@ export const ProfilePage: React.FC = () => {
   const [locModalOpen, setLocModalOpen] = useState(false);
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 animate-fade-up">
+    <div className="max-w-5xl mx-auto space-y-6 animate-fade-up">
       <div>
-        <h1 className="text-2xl font-extrabold text-[#242424]">
+        <h1 className="type-page-heading">
           Student Profile &amp; Preferences
         </h1>
-        <p className="text-sm text-[#686868]">
+        <p className="type-section-subtitle">
           Manage your accommodation cluster, matching preference, and privacy controls.
         </p>
       </div>
@@ -47,12 +47,12 @@ export const ProfilePage: React.FC = () => {
             {profile.initials}
           </div>
           <div>
-            <h2 className="text-lg font-extrabold text-[#242424]">{profile.name}</h2>
-            <p className="text-xs font-semibold text-[#16834A] inline-flex items-center gap-1 mt-0.5">
+            <h2 className="text-[19px] font-extrabold text-[#242424]">{profile.name}</h2>
+            <p className="text-[13px] font-semibold text-[#16834A] inline-flex items-center gap-1 mt-0.5">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>{profile.trustGroup} · Verified Student Demo Profile</span>
             </p>
-            <p className="text-xs text-[#686868] mt-1">
+            <p className="text-[13px] text-[#686868] mt-1">
               {currentLocation.clusterName} ({currentLocation.accommodationLabel})
             </p>
           </div>
@@ -61,9 +61,9 @@ export const ProfilePage: React.FC = () => {
         <button
           type="button"
           onClick={() => setLocModalOpen(true)}
-          className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#F0E6DC] bg-[#FFF9F3] hover:border-[#FC8019] text-xs font-bold text-[#242424]"
+          className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-[#FFF9F3] hover:border-[#FC8019] text-sm font-bold text-[#242424]"
         >
-          <MapPin className="w-3.5 h-3.5 text-[#FC8019]" />
+          <MapPin className="w-4 h-4 text-[#FC8019]" />
           <span>Change Area ({customLocationLabel.split('—')[0].trim()})</span>
         </button>
       </div>
@@ -73,16 +73,16 @@ export const ProfilePage: React.FC = () => {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Users className="w-4 h-4 text-[#FC8019]" />
-            <h3 className="text-sm font-bold text-[#242424]">
+            <h3 className="text-[15px] font-bold text-[#242424]">
               Active Demo Student Identity (Session-Isolated)
             </h3>
           </div>
-          <span className="text-[11px] font-semibold text-[#686868]">
+          <span className="text-xs font-semibold text-[#686868]">
             Stored per browser session
           </span>
         </div>
 
-        <p className="text-xs text-[#686868]">
+        <p className="text-[13px] sm:text-sm text-[#686868]">
           Open two browser windows or incognito tabs and select different students to test live multi-user matching, independent carts, and separate checkout.
         </p>
 
@@ -108,11 +108,11 @@ export const ProfilePage: React.FC = () => {
                     >
                       {persona.initials}
                     </span>
-                    <span className="text-xs font-extrabold text-[#242424] truncate">
+                    <span className="text-sm font-extrabold text-[#242424] truncate">
                       {persona.name}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#686868] mt-1.5 line-clamp-2">
+                  <p className="text-xs text-[#686868] mt-1.5 line-clamp-2">
                     {persona.accommodationCluster}
                   </p>
                 </div>
@@ -127,7 +127,7 @@ export const ProfilePage: React.FC = () => {
       <div className="bg-white rounded-2xl border border-[#F0E6DC] p-5 space-y-5">
         <div className="flex items-center gap-2">
           <Sliders className="w-4 h-4 text-[#FC8019]" />
-          <h3 className="text-sm font-bold text-[#242424]">
+          <h3 className="text-[15px] font-bold text-[#242424]">
             Default Matching Preference
           </h3>
         </div>
@@ -142,10 +142,10 @@ export const ProfilePage: React.FC = () => {
                 : 'border-[#F0E6DC] bg-white'
             }`}
           >
-            <p className="text-xs font-extrabold text-[#242424]">
+            <p className="text-sm font-extrabold text-[#242424]">
               Trusted Circle First
             </p>
-            <p className="text-[11px] text-[#686868] mt-0.5">
+            <p className="text-[13px] text-[#686868] mt-0.5">
               Prioritise same PG, apartment, or known student circle requests.
             </p>
           </button>
@@ -159,10 +159,10 @@ export const ProfilePage: React.FC = () => {
                 : 'border-[#F0E6DC] bg-white'
             }`}
           >
-            <p className="text-xs font-extrabold text-[#242424]">
+            <p className="text-sm font-extrabold text-[#242424]">
               Nearby Students
             </p>
-            <p className="text-[11px] text-[#686868] mt-0.5">
+            <p className="text-[13px] text-[#686868] mt-0.5">
               Match with any compatible student in nearby PGs or rented flats.
             </p>
           </button>
@@ -171,46 +171,36 @@ export const ProfilePage: React.FC = () => {
         <div className="pt-3 border-t border-[#F0E6DC] space-y-3">
           <div className="flex items-center gap-2">
             <Lock className="w-4 h-4 text-[#16834A]" />
-            <h3 className="text-sm font-bold text-[#242424]">Privacy Settings</h3>
+            <h3 className="text-[15px] font-bold text-[#242424]">Privacy Safeguards</h3>
           </div>
 
-          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] cursor-pointer">
+          <div className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
             <div>
-              <p className="text-xs font-bold text-[#242424]">
-                Share approximate cluster area only
+              <p className="text-sm font-bold text-[#242424]">
+                Canonical cluster area only for peers
               </p>
-              <p className="text-[11px] text-[#686868]">
-                Other students see &ldquo;{currentLocation.clusterName}&rdquo; instead of your street address.
+              <p className="text-[13px] text-[#686868] mt-0.5">
+                Other students see your canonical cluster ({currentLocation.clusterName}) and distance — custom display text and exact coordinates are never shared with peers.
               </p>
             </div>
-            <input
-              type="checkbox"
-              checked={profile.shareApproximateAreaOnly}
-              onChange={(e) =>
-                updateProfile({ shareApproximateAreaOnly: e.target.checked })
-              }
-              className="w-4 h-4 accent-[#FC8019]"
-            />
-          </label>
+            <span className="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full bg-white text-[#16834A] border border-emerald-200">
+              Always Active
+            </span>
+          </div>
 
-          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] cursor-pointer">
+          <div className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC]">
             <div>
-              <p className="text-xs font-bold text-[#242424]">
-                Hide exact flat / room number
+              <p className="text-sm font-bold text-[#242424]">
+                Flat, room, and food selections stay private
               </p>
-              <p className="text-[11px] text-[#686868]">
-                Only the delivery partner sees your exact drop-off instructions upon dispatch.
+              <p className="text-[13px] text-[#686868] mt-0.5">
+                Exact flat or room numbers are not collected or stored in this prototype, and your food items and payment stay separate from other participants.
               </p>
             </div>
-            <input
-              type="checkbox"
-              checked={profile.hideExactFlatNumber}
-              onChange={(e) =>
-                updateProfile({ hideExactFlatNumber: e.target.checked })
-              }
-              className="w-4 h-4 accent-[#FC8019]"
-            />
-          </label>
+            <span className="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full bg-white text-[#242424] border border-[#F0E6DC]">
+              Always Active
+            </span>
+          </div>
         </div>
       </div>
 
@@ -219,10 +209,10 @@ export const ProfilePage: React.FC = () => {
         <div className="flex items-start gap-2.5">
           <Info className="w-4 h-4 text-[#FC8019] shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h3 className="text-sm font-bold text-[#242424]">
+            <h3 className="text-[15px] font-bold text-[#242424]">
               Prototype Assumptions &amp; Demo Controls
             </h3>
-            <p className="text-xs text-[#686868] leading-relaxed">
+            <p className="text-[13px] sm:text-sm text-[#686868] leading-relaxed">
               This interactive prototype demonstrates customer-initiated matching for Swiggy Food for Thought 2.0. Restaurants, menus, rider dispatch, route feasibility, and payments are simulated with deterministic demo data. Savings shown are illustrative estimates and depend on route feasibility and final confirmation.
             </p>
           </div>
@@ -230,10 +220,10 @@ export const ProfilePage: React.FC = () => {
 
         <div className="pt-2 border-t border-[#F0E6DC] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-bold text-[#242424]">
+            <p className="text-sm font-bold text-[#242424]">
               Reset Hackathon Demo State
             </p>
-            <p className="text-[11px] text-[#686868]">
+            <p className="text-[13px] text-[#686868]">
               Restores initial student requests, carts, and sample orders for a clean walkthrough.
             </p>
           </div>
@@ -241,7 +231,7 @@ export const ProfilePage: React.FC = () => {
             <button
               type="button"
               onClick={() => void refreshDemoSamples()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#F0E6DC] bg-[#FFF9F3] hover:border-[#FC8019] text-[#242424] text-xs font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#F0E6DC] bg-[#FFF9F3] hover:border-[#FC8019] text-[#242424] text-sm font-bold transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5 text-[#FC8019]" />
               <span>Refresh Sample Windows</span>

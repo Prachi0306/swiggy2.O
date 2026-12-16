@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SafeImage } from '../components/common/SafeImage';
+import { getBillingUiState } from '../utils/billingState';
 
 export const RestaurantDetailPage: React.FC = () => {
   const { restaurantId } = useParams<{ restaurantId: string }>();
@@ -23,6 +24,7 @@ export const RestaurantDetailPage: React.FC = () => {
   const navigate = useNavigate();
 
   const {
+    profile,
     restaurants,
     menuItems,
     getCartItems,
@@ -65,6 +67,7 @@ export const RestaurantDetailPage: React.FC = () => {
   }
 
   const cartItems = getCartItems(restaurant.id);
+  const cartItemCount = cartItems.reduce((s, c) => s + c.quantity, 0);
   const subtotal = getCartSubtotal(restaurant.id);
   const individualTotal = subtotal > 0 ? subtotal + restaurant.individualDeliveryFee : 0;
 
@@ -85,14 +88,17 @@ export const RestaurantDetailPage: React.FC = () => {
     );
 
   const isInGroup = Boolean(activeUserRequest?.isUserInvolved);
+  const billing = getBillingUiState({
+    restaurantId: restaurant.id,
+    cartItemCount,
+    currentUserId: profile.id,
+    sharedRequest: activeUserRequest,
+    requireJoinBeforeCheckout: Boolean(
+      joinRequestId && activeUserRequest && !activeUserRequest.isUserInvolved
+    ),
+  });
   const canCheckoutSharedNow = Boolean(
-    activeUserRequest &&
-      isInGroup &&
-      !activeUserRequest.hasUserConfirmed &&
-      activeUserRequest.hasUserCartReady &&
-      activeUserRequest.status === 'ready' &&
-      (activeUserRequest.lifecycleStage === 'ALL_PARTICIPANTS_READY' ||
-        activeUserRequest.lifecycleStage === 'INDIVIDUAL_CHECKOUT')
+    isInGroup && billing.canProceedToBilling && activeUserRequest
   );
 
   const filteredMenu = menu.filter((item) => {
@@ -158,25 +164,19 @@ export const RestaurantDetailPage: React.FC = () => {
         <span>Back</span>
       </button>
 
-      {/* Join Request Banner if user is joining or already in a shared request */}
-      {activeUserRequest && (
+      {/* Join Request / Active Cart Action Banner */}
+      {activeUserRequest ? (
         <div className="p-4 rounded-2xl bg-[#FFF2E6] border border-[#FC8019]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <Users className="w-5 h-5 text-[#E96B10] shrink-0 mt-0.5" />
             <div>
-              <p className="text-sm font-bold text-[#242424]">
+              <p className="text-[15px] font-bold text-[#242424]">
                 {isInGroup
                   ? `Joined ${activeUserRequest.creatorName}'s ${restaurant.name} shared request`
                   : `Adding your own items to join ${activeUserRequest.creatorName}'s ${restaurant.name} request`}
               </p>
-              <p className="text-xs text-[#686868]">
-                {cartItems.length === 0
-                  ? 'Your cart is currently empty. Add at least 1 item to continue.'
-                  : canCheckoutSharedNow
-                  ? 'Everyone is ready! Review your cart or proceed directly to individual billing.'
-                  : activeUserRequest.hasUserCartReady
-                  ? 'Your order is marked Ready. View your cart or return to the match room.'
-                  : 'Item added! Review your cart and click Confirm My Order when ready.'}
+              <p className="text-[13px] text-[#686868]">
+                {billing.statusMessage}
               </p>
             </div>
           </div>
@@ -185,35 +185,42 @@ export const RestaurantDetailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={scrollToCart}
-                className="px-3.5 py-2 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] text-xs font-bold"
+                className="px-3.5 py-2 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] text-sm font-bold"
               >
-                View Cart ({cartItems.reduce((s, c) => s + c.quantity, 0)})
+                View Cart ({cartItemCount})
               </button>
-              {canCheckoutSharedNow ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      `/checkout/${restaurant.id}?mode=shared&requestId=${activeUserRequest.id}`
-                    )
-                  }
-                  className="px-4 py-2 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-xs font-extrabold"
-                >
-                  Proceed to Billing →
-                </button>
-              ) : isInGroup && !activeUserRequest.hasUserCartReady ? (
+              {billing.needsUserConfirm && (
                 <button
                   type="button"
                   onClick={() => void handleConfirmOrderFromMenu()}
-                  className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-extrabold"
+                  className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
                 >
-                  Confirm My Order
+                  {isInGroup ? 'Confirm My Order' : 'Join & Confirm Order'}
+                </button>
+              )}
+              {billing.showBillingCta ? (
+                <button
+                  type="button"
+                  disabled={!billing.canProceedToBilling}
+                  aria-disabled={!billing.canProceedToBilling}
+                  onClick={() => {
+                    if (billing.canProceedToBilling && billing.checkoutPath) {
+                      navigate(billing.checkoutPath);
+                    }
+                  }}
+                  className={`px-4 py-2 rounded-xl text-sm font-bold transition-colors ${
+                    billing.canProceedToBilling
+                      ? 'bg-[#16834A] hover:bg-emerald-700 text-white'
+                      : 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                  }`}
+                >
+                  Proceed to Billing →
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => void handleProceedShared()}
-                  className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-bold"
+                  className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
                 >
                   View Match Room
                 </button>
@@ -221,6 +228,40 @@ export const RestaurantDetailPage: React.FC = () => {
             </div>
           )}
         </div>
+      ) : (
+        cartItems.length > 0 && (
+          <div className="p-3.5 rounded-2xl bg-[#FFF2E6] border border-[#FC8019]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <ShoppingBag className="w-4 h-4 text-[#E96B10] shrink-0" />
+              <p className="text-sm font-bold text-[#242424]">
+                {cartItemCount} item{cartItemCount > 1 ? 's' : ''} in your separate cart · ₹{subtotal}
+                <span className="font-normal text-[#686868] ml-1.5">
+                  ({billing.shortStatus})
+                </span>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={scrollToCart}
+                className="px-3.5 py-2 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] text-sm font-bold"
+              >
+                View Cart ({cartItemCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (billing.canProceedToBilling && billing.checkoutPath) {
+                    navigate(billing.checkoutPath);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-sm font-bold"
+              >
+                Proceed to Billing →
+              </button>
+            </div>
+          </div>
+        )
       )}
 
       {/* Restaurant Hero Card */}
@@ -278,7 +319,7 @@ export const RestaurantDetailPage: React.FC = () => {
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-colors ${
+                  className={`px-3.5 py-1.5 rounded-xl text-[13px] font-bold shrink-0 transition-colors ${
                     selectedCategory === cat
                       ? 'bg-[#242424] text-white'
                       : 'bg-[#FFF9F3] text-[#686868] hover:text-[#242424]'
@@ -292,7 +333,7 @@ export const RestaurantDetailPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setVegOnly((v) => !v)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+              className={`px-3.5 py-1.5 rounded-xl text-[13px] font-bold border transition-colors ${
                 vegOnly
                   ? 'bg-emerald-50 border-emerald-300 text-[#16834A]'
                   : 'bg-white border-[#F0E6DC] text-[#686868]'
@@ -302,7 +343,7 @@ export const RestaurantDetailPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 min-[1440px]:grid-cols-2 gap-3.5">
             {filteredMenu.map((item) => {
               const qty = getItemQty(item.id);
               return (
@@ -331,13 +372,13 @@ export const RestaurantDetailPage: React.FC = () => {
                       )}
                     </div>
 
-                    <h3 className="text-sm sm:text-base font-bold text-[#242424]">
+                    <h3 className="type-restaurant-title">
                       {item.name}
                     </h3>
-                    <p className="text-sm font-extrabold text-[#242424]">
+                    <p className="type-body font-extrabold text-[#242424]">
                       ₹{item.price}
                     </p>
-                    <p className="text-xs text-[#686868] line-clamp-2">
+                    <p className="type-card-meta text-[#686868] line-clamp-2">
                       {item.description}
                     </p>
                   </div>
@@ -356,12 +397,12 @@ export const RestaurantDetailPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => addToCart(restaurant.id, item)}
-                        className="w-24 py-1.5 rounded-xl bg-white border border-[#FC8019] text-[#E96B10] hover:bg-[#FC8019] hover:text-white text-xs font-extrabold transition-colors"
+                        className="w-24 py-2 rounded-xl bg-white border border-[#FC8019] text-[#E96B10] hover:bg-[#FC8019] hover:text-white type-btn font-extrabold transition-colors"
                       >
                         ADD +
                       </button>
                     ) : (
-                      <div className="w-24 flex items-center justify-between rounded-xl bg-[#FC8019] text-white px-2 py-1.5 font-bold text-xs">
+                      <div className="w-24 flex items-center justify-between rounded-xl bg-[#FC8019] text-white px-2 py-1.5 font-bold type-btn">
                         <button
                           type="button"
                           onClick={() => updateCartQuantity(restaurant.id, item.id, -1)}
@@ -397,7 +438,7 @@ export const RestaurantDetailPage: React.FC = () => {
             <div className="px-4 py-3.5 bg-[#FFF9F3] border-b border-[#F0E6DC] flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShoppingBag className="w-4 h-4 text-[#FC8019]" />
-                <h2 className="text-sm font-bold text-[#242424]">
+                <h2 className="text-[15px] font-bold text-[#242424]">
                   Your Separate Cart
                 </h2>
               </div>
@@ -405,7 +446,7 @@ export const RestaurantDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => clearCart(restaurant.id)}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#686868] hover:text-red-600"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#686868] hover:text-red-600"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Clear
@@ -415,8 +456,8 @@ export const RestaurantDetailPage: React.FC = () => {
 
             {cartItems.length === 0 ? (
               <div className="p-6 text-center space-y-2">
-                <p className="text-sm font-bold text-[#242424]">Your cart is empty</p>
-                <p className="text-xs text-[#686868]">
+                <p className="text-[15px] font-bold text-[#242424]">Your cart is empty</p>
+                <p className="text-[13px] text-[#686868]">
                   Add items from {restaurant.name} to see your individual delivery fee or start a shared request.
                 </p>
               </div>
@@ -426,13 +467,13 @@ export const RestaurantDetailPage: React.FC = () => {
                   {cartItems.map(({ item, quantity }) => (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between gap-2 text-xs"
+                      className="flex items-center justify-between gap-2 text-[13px]"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold text-[#242424] truncate">
                           {item.name}
                         </p>
-                        <p className="text-[#686868]">₹{item.price} each</p>
+                        <p className="text-[#686868] text-xs">₹{item.price} each</p>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
@@ -468,7 +509,7 @@ export const RestaurantDetailPage: React.FC = () => {
                 </div>
 
                 {/* Delivery Cost Breakdown */}
-                <div className="pt-3 border-t border-[#F0E6DC] space-y-1.5 text-xs">
+                <div className="pt-3 border-t border-[#F0E6DC] space-y-1.5 text-[13px]">
                   <div className="flex justify-between text-[#686868]">
                     <span>Food subtotal</span>
                     <span className="font-semibold text-[#242424]">₹{subtotal}</span>
@@ -479,7 +520,7 @@ export const RestaurantDetailPage: React.FC = () => {
                       ₹{restaurant.individualDeliveryFee}
                     </span>
                   </div>
-                  <div className="flex justify-between text-sm font-extrabold text-[#242424] pt-1.5 border-t border-dashed border-[#F0E6DC]">
+                  <div className="flex justify-between text-[15px] font-extrabold text-[#242424] pt-1.5 border-t border-dashed border-[#F0E6DC]">
                     <span>Solo Total</span>
                     <span>₹{individualTotal}</span>
                   </div>
@@ -490,28 +531,48 @@ export const RestaurantDetailPage: React.FC = () => {
                   <div className="flex items-start gap-2">
                     <Sparkles className="w-4 h-4 text-[#E96B10] shrink-0 mt-0.5" />
                     <div>
-                      <p className="text-xs font-extrabold text-[#242424]">
+                      <p className="text-[13px] font-extrabold text-[#242424]">
                         Delivery feels expensive? (₹{restaurant.individualDeliveryFee} solo)
                       </p>
-                      <p className="text-[11px] text-[#686868] mt-0.5">
+                      <p className="text-xs text-[#686868] mt-0.5">
                         Share delivery with nearby students ordering from {restaurant.name}. Your items &amp; payment stay separate.
                       </p>
                     </div>
                   </div>
 
-                  {canCheckoutSharedNow && activeUserRequest ? (
+                  {isInGroup && activeUserRequest ? (
                     <div className="space-y-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigate(
-                            `/checkout/${restaurant.id}?mode=shared&requestId=${activeUserRequest.id}`
-                          )
-                        }
-                        className="w-full py-2.5 px-4 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold transition-colors shadow-xs"
-                      >
-                        Proceed to Billing →
-                      </button>
+                      <p className="text-xs font-semibold text-[#242424]">
+                        {billing.statusMessage}
+                      </p>
+                      {billing.needsUserConfirm && (
+                        <button
+                          type="button"
+                          onClick={() => void handleConfirmOrderFromMenu()}
+                          className="w-full py-2.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold transition-colors shadow-xs"
+                        >
+                          Confirm My Order
+                        </button>
+                      )}
+                      {billing.showBillingCta && (
+                        <button
+                          type="button"
+                          disabled={!billing.canProceedToBilling}
+                          aria-disabled={!billing.canProceedToBilling}
+                          onClick={() => {
+                            if (billing.canProceedToBilling && billing.checkoutPath) {
+                              navigate(billing.checkoutPath);
+                            }
+                          }}
+                          className={`w-full py-2.5 px-4 rounded-xl text-sm font-bold transition-colors shadow-xs ${
+                            billing.canProceedToBilling
+                              ? 'bg-[#16834A] hover:bg-emerald-700 text-white'
+                              : 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                          }`}
+                        >
+                          Proceed to Billing →
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() =>
@@ -519,30 +580,7 @@ export const RestaurantDetailPage: React.FC = () => {
                             `/matching/${restaurant.id}/${activeUserRequest.id}`
                           )
                         }
-                        className="w-full py-2 px-4 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] text-xs font-bold"
-                      >
-                        View Group Match Room
-                      </button>
-                    </div>
-                  ) : isInGroup && activeUserRequest ? (
-                    <div className="space-y-2">
-                      {!activeUserRequest.hasUserCartReady && (
-                        <button
-                          type="button"
-                          onClick={() => void handleConfirmOrderFromMenu()}
-                          className="w-full py-2.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs sm:text-sm font-extrabold transition-colors shadow-xs"
-                        >
-                          Confirm My Order
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => void handleProceedShared()}
-                        className={`w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition-colors ${
-                          activeUserRequest.hasUserCartReady
-                            ? 'bg-[#FC8019] hover:bg-[#E96B10] text-white'
-                            : 'bg-white border border-[#FC8019]/40 text-[#242424]'
-                        }`}
+                        className="w-full py-2.5 px-4 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] text-sm font-bold"
                       >
                         {activeUserRequest.hasUserCartReady
                           ? 'View Match Room (Ready ✓)'
@@ -550,15 +588,41 @@ export const RestaurantDetailPage: React.FC = () => {
                       </button>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => void handleProceedShared()}
-                      className="w-full py-2.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs sm:text-sm font-bold transition-colors shadow-xs"
-                    >
-                      {activeUserRequest
-                        ? `Join ${activeUserRequest.creatorName}'s Shared Request`
-                        : 'Try Shared Delivery'}
-                    </button>
+                    <div className="space-y-2">
+                      {activeUserRequest && billing.needsUserConfirm && (
+                        <p className="text-xs font-semibold text-[#242424]">
+                          {billing.statusMessage}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleProceedShared()}
+                        className="w-full py-2.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold transition-colors shadow-xs"
+                      >
+                        {activeUserRequest
+                          ? `Join ${activeUserRequest.creatorName}'s Shared Request`
+                          : 'Try Shared Delivery'}
+                      </button>
+                      {billing.showBillingCta && activeUserRequest && (
+                        <button
+                          type="button"
+                          disabled={!billing.canProceedToBilling}
+                          aria-disabled={!billing.canProceedToBilling}
+                          onClick={() => {
+                            if (billing.canProceedToBilling && billing.checkoutPath) {
+                              navigate(billing.checkoutPath);
+                            }
+                          }}
+                          className={`w-full py-2.5 px-4 rounded-xl text-sm font-bold transition-colors ${
+                            billing.canProceedToBilling
+                              ? 'bg-[#16834A] hover:bg-emerald-700 text-white'
+                              : 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                          }`}
+                        >
+                          Proceed to Billing →
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -566,12 +630,14 @@ export const RestaurantDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => navigate(`/checkout/${restaurant.id}?mode=solo`)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#FFF9F3] border border-[#F0E6DC] text-[#242424] text-xs font-bold transition-colors"
+                  className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#FFF9F3] border border-[#F0E6DC] text-[#242424] text-sm font-bold transition-colors"
                 >
-                  Continue with Solo Order (₹{individualTotal})
+                  {!isInGroup && !activeUserRequest
+                    ? `Proceed to Billing → (Solo ₹${individualTotal})`
+                    : `Continue with Solo Order (₹${individualTotal})`}
                 </button>
 
-                <p className="flex items-center gap-1.5 text-[11px] text-[#686868]">
+                <p className="flex items-center gap-1.5 text-xs text-[#686868]">
                   <Info className="w-3.5 h-3.5 shrink-0 text-[#FC8019]" />
                   <span>Shared delivery is optional. Normal solo ordering is always available.</span>
                 </p>
@@ -581,18 +647,17 @@ export const RestaurantDetailPage: React.FC = () => {
         </aside>
       </div>
 
-      {/* Sticky Mobile Cart Bar so mobile users immediately see View Cart and next actions */}
+      {/* Sticky Mobile Cart Bar so mobile users immediately see View Cart and Proceed to Billing */}
       {cartItems.length > 0 && (
         <div className="lg:hidden fixed bottom-16 inset-x-3 z-30 animate-fade-up">
           <div className="bg-[#242424] text-white rounded-2xl shadow-xl border border-white/10 p-3 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-xs font-extrabold truncate">
-                {cartItems.reduce((s, c) => s + c.quantity, 0)} item
-                {cartItems.reduce((s, c) => s + c.quantity, 0) > 1 ? 's' : ''} · ₹{subtotal}
+                {cartItemCount} item{cartItemCount > 1 ? 's' : ''} · ₹{subtotal}
               </p>
               <p className="text-[11px] text-amber-200 truncate">
-                {canCheckoutSharedNow
-                  ? 'Everyone ready! Proceed to billing'
+                {activeUserRequest
+                  ? billing.shortStatus
                   : `Solo fee ₹${restaurant.individualDeliveryFee} (Total ₹${individualTotal})`}
               </p>
             </div>
@@ -604,15 +669,21 @@ export const RestaurantDetailPage: React.FC = () => {
               >
                 View Cart
               </button>
-              {canCheckoutSharedNow && activeUserRequest ? (
+              {billing.showBillingCta ? (
                 <button
                   type="button"
-                  onClick={() =>
-                    navigate(
-                      `/checkout/${restaurant.id}?mode=shared&requestId=${activeUserRequest.id}`
-                    )
-                  }
-                  className="px-3.5 py-2 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-xs font-extrabold"
+                  disabled={!billing.canProceedToBilling}
+                  aria-disabled={!billing.canProceedToBilling}
+                  onClick={() => {
+                    if (billing.canProceedToBilling && billing.checkoutPath) {
+                      navigate(billing.checkoutPath);
+                    }
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+                    billing.canProceedToBilling
+                      ? 'bg-[#16834A] hover:bg-emerald-700 text-white'
+                      : 'bg-white/15 text-gray-300 cursor-not-allowed'
+                  }`}
                 >
                   Proceed to Billing →
                 </button>

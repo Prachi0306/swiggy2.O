@@ -1,5 +1,6 @@
+import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { STUDENT_LOCATION_PRESETS } from '../db';
+import { STUDENT_LOCATION_PRESETS, resolveCanonicalClusterLabel } from '../db';
 import { allocateSharedDeliveryCosts, buildIllustrativeTiers } from '../utils/costAllocation';
 import {
   estimateParticipantDetourKm,
@@ -78,6 +79,7 @@ interface RequestRow {
   lifecycle_stage: GroupLifecycleStage;
   created_at: string;
   expires_at: string;
+  expired_at: string | null;
 }
 
 interface ParticipantRow {
@@ -173,22 +175,32 @@ export function expireStaleRequests(db: DatabaseSync, inTransaction = false): nu
   const run = () => {
     const stale = db
       .prepare(
-        `SELECT id, minimum_participants FROM requests
-         WHERE status IN ('waiting', 'ready') AND expires_at <= ?`
+        `SELECT id, minimum_participants, expires_at FROM requests
+         WHERE status IN ('waiting', 'ready', 'infeasible') AND expires_at <= ?`
       )
-      .all(nowIso) as Array<{ id: string; minimum_participants: number }>;
+      .all(nowIso) as Array<{
+      id: string;
+      minimum_participants: number;
+      expires_at: string;
+    }>;
 
     if (stale.length === 0) return 0;
 
     const countConfirmedStmt = db.prepare(
       `SELECT COUNT(*) as cnt FROM participants WHERE request_id = ? AND status = 'confirmed'`
     );
-    const updateStatusStmt = db.prepare(`UPDATE requests SET status = ? WHERE id = ?`);
+    const updateStatusStmt = db.prepare(
+      `UPDATE requests SET status = ?, expired_at = ? WHERE id = ?`
+    );
 
     for (const r of stale) {
       const { cnt } = countConfirmedStmt.get(r.id) as { cnt: number };
       const nextStatus = cnt >= r.minimum_participants ? 'confirmed' : 'expired';
-      updateStatusStmt.run(nextStatus, r.id);
+      updateStatusStmt.run(
+        nextStatus,
+        nextStatus === 'expired' ? r.expires_at : null,
+        r.id
+      );
     }
     return stale.length;
   };
@@ -247,8 +259,8 @@ export function hydrateRequestForViewer(
   const partRows = db
     .prepare(
       `SELECT p.*, u.name, u.initials, u.avatar_color, u.accommodation_cluster,
-              u.accommodation_label, u.trust_group, u.approximate_latitude,
-              u.approximate_longitude, u.coords_x, u.coords_y
+              u.accommodation_label, u.trust_group, u.location_id,
+              u.approximate_latitude, u.approximate_longitude, u.coords_x, u.coords_y
        FROM participants p
        JOIN users u ON u.id = p.user_id
        WHERE p.request_id = ? AND p.status IN ('joined', 'confirmed')
@@ -262,6 +274,7 @@ export function hydrateRequestForViewer(
       accommodation_cluster: string;
       accommodation_label: string;
       trust_group: string;
+      location_id: string;
       approximate_latitude: number;
       approximate_longitude: number;
       coords_x: number;
@@ -272,6 +285,18 @@ export function hydrateRequestForViewer(
   const remainingSeconds = Math.max(
     0,
     Math.floor((Date.parse(req.expires_at) - Date.now()) / 1000)
+  );
+
+  // Server-only geographic records used for Haversine & route feasibility (never returned on peer DTOs)
+  const partGeoById = new Map(
+    partRows.map((p) => [
+      p.user_id,
+      {
+        latitude: p.approximate_latitude,
+        longitude: p.approximate_longitude,
+        routeDetourKm: p.route_detour_km,
+      },
+    ])
   );
 
   const participants = partRows.map((p) => {
@@ -302,12 +327,12 @@ export function hydrateRequestForViewer(
       trustGroup: p.trust_group,
       isTrustedCircle,
       accommodationLabel: p.accommodation_label,
-      approximateZone: p.accommodation_cluster,
+      approximateZone: isCurrentUser
+        ? p.accommodation_cluster
+        : resolveCanonicalClusterLabel(p.location_id, p.accommodation_cluster),
       distanceFromUserKm,
       routeDetourKm: p.route_detour_km,
       soloDeliveryFee: p.solo_delivery_fee,
-      latitude: p.approximate_latitude,
-      longitude: p.approximate_longitude,
       coords: { x: p.coords_x, y: p.coords_y },
       hasConfirmed: p.status === 'confirmed',
       cartReady: p.status === 'confirmed' || p.cart_ready === 1,
@@ -346,17 +371,9 @@ export function hydrateRequestForViewer(
   );
 
   const candidateGeo = viewerParticipant
-    ? participants.map((p) => ({
-        latitude: p.latitude,
-        longitude: p.longitude,
-        routeDetourKm: p.routeDetourKm,
-      }))
+    ? Array.from(partGeoById.values())
     : [
-        ...participants.map((p) => ({
-          latitude: p.latitude,
-          longitude: p.longitude,
-          routeDetourKm: p.routeDetourKm,
-        })),
+        ...Array.from(partGeoById.values()),
         {
           latitude: viewer.approximate_latitude,
           longitude: viewer.approximate_longitude,
@@ -459,10 +476,11 @@ export function hydrateRequestForViewer(
     lifecycleStage: req.lifecycle_stage ?? 'WAITING_FOR_PARTICIPANTS',
     createdAt: req.created_at,
     expiresAt: req.expires_at,
+    expiredAt: req.expired_at ?? (req.status === 'expired' ? req.expires_at : undefined),
     remainingSeconds,
     minParticipants: req.minimum_participants,
     maxParticipants: req.maximum_participants,
-    approximateArea: req.approximate_area,
+    approximateArea: resolveCanonicalClusterLabel(creator.location_id, req.approximate_area),
     tripId: req.trip_id ?? undefined,
     infeasibleReason: req.infeasible_reason ?? undefined,
     isUserInvolved: Boolean(viewerParticipant),
@@ -507,31 +525,53 @@ export function listActiveRequests(
     )
     .all() as unknown as RequestRow[];
 
-  const hydrated = rows.map((r) => hydrateRequestForViewer(db, r, viewer));
+  const hydratedById = new Map<string, ReturnType<typeof hydrateRequestForViewer>>();
+  for (const r of rows) {
+    if (!hydratedById.has(r.id)) {
+      hydratedById.set(r.id, hydrateRequestForViewer(db, r, viewer));
+    }
+  }
 
   const pref = options.preference ?? viewer.default_preference ?? 'trusted_first';
-  return hydrated
-    .map((item) => {
-      if (
-        options.restaurantId &&
-        item.restaurantId !== options.restaurantId
-      ) {
-        return {
-          ...item,
-          compatible: false,
-          incompatibilityReason: 'Different restaurant — cannot combine orders.',
-        };
-      }
-      return item;
-    })
+  const prepared = Array.from(hydratedById.values()).map((item) => {
+    if (
+      options.restaurantId &&
+      item.restaurantId !== options.restaurantId
+    ) {
+      return {
+        ...item,
+        compatible: false,
+        incompatibilityReason: 'Different restaurant — cannot combine orders.',
+      };
+    }
+    return item;
+  });
+
+  const active = prepared
+    .filter((item) => item.status !== 'expired' && item.remainingSeconds > 0)
     .sort((a, b) => {
       if (a.compatible !== b.compatible) return a.compatible ? -1 : 1;
       if (pref === 'trusted_first' && a.hasTrustedPeer !== b.hasTrustedPeer) {
         return a.hasTrustedPeer ? -1 : 1;
       }
       if (a.distanceKm !== b.distanceKm) return a.distanceKm - b.distanceKm;
-      return b.createdAt.localeCompare(a.createdAt);
+      const createdDiff = b.createdAt.localeCompare(a.createdAt);
+      if (createdDiff !== 0) return createdDiff;
+      return b.id.localeCompare(a.id);
     });
+
+  const expired = prepared
+    .filter((item) => item.status === 'expired' || item.remainingSeconds <= 0)
+    .sort((a, b) => {
+      const aExpMs = Date.parse(a.expiredAt ?? a.expiresAt ?? a.createdAt) || 0;
+      const bExpMs = Date.parse(b.expiredAt ?? b.expiresAt ?? b.createdAt) || 0;
+      if (bExpMs !== aExpMs) return bExpMs - aExpMs;
+      const createdDiff = b.createdAt.localeCompare(a.createdAt);
+      if (createdDiff !== 0) return createdDiff;
+      return b.id.localeCompare(a.id);
+    });
+
+  return expired.length > 0 ? [...active, expired[0]] : active;
 }
 
 export function listUserRequests(db: DatabaseSync, userId: string) {
@@ -590,12 +630,22 @@ export function createSharedRequest(
     const creator = getUserOrThrow(db, userId);
     const restaurant = getRestaurantOrThrow(db, restaurantId);
 
+    if (
+      !Number.isFinite(creator.approximate_latitude) ||
+      !Number.isFinite(creator.approximate_longitude) ||
+      !Number.isFinite(restaurant.latitude) ||
+      !Number.isFinite(restaurant.longitude)
+    ) {
+      throw new ApiError(400, 'Invalid geographic coordinates for user or restaurant.');
+    }
+
     const nowMs = Date.now();
     const createdAt = new Date(nowMs).toISOString();
     const expiresAt = new Date(nowMs + matchingWindowMinutes * 60 * 1000).toISOString();
-    const reqId = `req-${nowMs.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const partId = `part-${nowMs.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const tripId = `TRIP-${Math.floor(1000 + Math.random() * 8999)}`;
+    const suffix = crypto.randomUUID().slice(0, 6);
+    const reqId = `req-${nowMs.toString(36)}-${suffix}`;
+    const partId = `part-${nowMs.toString(36)}-${suffix}`;
+    const tripId = `TRIP-${crypto.randomInt(1000, 9999)}`;
 
     const detour = estimateParticipantDetourKm(
       { latitude: restaurant.latitude, longitude: restaurant.longitude },
@@ -621,7 +671,7 @@ export function createSharedRequest(
       restaurant.id,
       matchingPreference,
       matchingWindowMinutes,
-      creator.accommodation_cluster,
+      resolveCanonicalClusterLabel(creator.location_id, creator.accommodation_cluster),
       tripId,
       createdAt,
       expiresAt
@@ -642,8 +692,16 @@ export function createSharedRequest(
       createdAt
     );
 
+    const insertedRow = db
+      .prepare('SELECT * FROM requests WHERE id = ?')
+      .get(reqId) as unknown as RequestRow | undefined;
+    if (!insertedRow) {
+      throw new ApiError(500, 'Failed to persist created shared request.');
+    }
+
+    const hydrated = hydrateRequestForViewer(db, insertedRow, creator);
     db.exec('COMMIT;');
-    return getRequestById(db, reqId, creator.id);
+    return hydrated;
   } catch (err) {
     db.exec('ROLLBACK;');
     throw err;
@@ -670,7 +728,9 @@ export function joinSharedRequest(
     }
 
     if (req.status === 'expired' || Date.parse(req.expires_at) <= Date.now()) {
-      db.prepare(`UPDATE requests SET status = 'expired' WHERE id = ?`).run(req.id);
+      db.prepare(
+        `UPDATE requests SET status = 'expired', expired_at = COALESCE(expired_at, expires_at) WHERE id = ?`
+      ).run(req.id);
       throw new ApiError(409, 'This shared delivery request has expired.');
     }
     if (req.status === 'cancelled') {
@@ -918,7 +978,9 @@ export function confirmParticipantReady(
     }
 
     if (req.status === 'expired' || Date.parse(req.expires_at) <= Date.now()) {
-      db.prepare(`UPDATE requests SET status = 'expired' WHERE id = ?`).run(req.id);
+      db.prepare(
+        `UPDATE requests SET status = 'expired', expired_at = COALESCE(expired_at, expires_at) WHERE id = ?`
+      ).run(req.id);
       throw new ApiError(409, 'This shared delivery request has expired.');
     }
     if (req.status === 'cancelled') {
@@ -983,11 +1045,11 @@ export function triggerDemoExpire(db: DatabaseSync, requestId: string, viewerId:
       .get(requestId) as unknown as RequestRow | undefined;
     if (!req) throw new ApiError(404, 'Request not found.');
 
+    const nowIso = new Date().toISOString();
     const pastIso = new Date(Date.now() - 1000).toISOString();
-    db.prepare(`UPDATE requests SET expires_at = ?, status = 'expired' WHERE id = ?`).run(
-      pastIso,
-      requestId
-    );
+    db.prepare(
+      `UPDATE requests SET expires_at = ?, expired_at = ?, status = 'expired' WHERE id = ?`
+    ).run(pastIso, nowIso, requestId);
     db.exec('COMMIT;');
     return getRequestById(db, requestId, viewerId);
   } catch (err) {
@@ -1013,7 +1075,7 @@ export function retryExpiredOrInfeasibleRequest(
     ).toISOString();
 
     db.prepare(
-      `UPDATE requests SET status = 'waiting', expires_at = ?, infeasible_reason = NULL WHERE id = ?`
+      `UPDATE requests SET status = 'waiting', expires_at = ?, expired_at = NULL, infeasible_reason = NULL WHERE id = ?`
     ).run(newExpires, req.id);
     recomputeRequestLifecycle(db, req.id);
 
@@ -1103,7 +1165,7 @@ export function updateUserLocation(
 
       if (req.creator_id === userId) {
         db.prepare(`UPDATE requests SET approximate_area = ? WHERE id = ?`).run(
-          displayCluster,
+          resolveCanonicalClusterLabel(preset.id),
           req.id
         );
       }

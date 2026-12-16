@@ -66,33 +66,33 @@ export const SoloFallbackPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-xl mx-auto space-y-6 animate-fade-up">
+    <div className="max-w-3xl mx-auto space-y-6 animate-fade-up">
       <div className="bg-white rounded-3xl border border-[#F0E6DC] p-6 sm:p-8 shadow-sm space-y-5">
         <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center">
           <Clock className="w-6 h-6" />
         </div>
 
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
+          <span className="type-card-meta font-bold uppercase tracking-wider text-amber-700">
             Solo Order Fallback
           </span>
-          <h1 className="text-2xl font-extrabold text-[#242424] mt-1">
+          <h1 className="type-page-heading mt-1">
             We couldn&apos;t find enough nearby students this time.
           </h1>
-          <p className="text-sm text-[#686868] mt-1.5">
+          <p className="type-section-subtitle mt-1.5">
             No match this time. You can still order individually from {restaurant.name} — your cart items are preserved.
           </p>
         </div>
 
         {/* Restored Cart Summary */}
         <div className="p-4 rounded-2xl bg-[#FFF9F3] border border-[#F0E6DC] space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#242424]">
+          <div className="flex items-center gap-2 text-sm font-bold text-[#242424]">
             <ShoppingBag className="w-4 h-4 text-[#FC8019]" />
             <span>Your Restored {restaurant.name} Cart</span>
           </div>
 
           {cartItems.length === 0 ? (
-            <p className="text-xs text-[#686868]">
+            <p className="text-[13px] text-[#686868]">
               Your cart is currently empty. Return to {restaurant.name} to add items.
             </p>
           ) : (
@@ -101,7 +101,7 @@ export const SoloFallbackPage: React.FC = () => {
                 {cartItems.map(({ item, quantity }) => (
                   <div
                     key={item.id}
-                    className="flex justify-between text-xs text-[#242424]"
+                    className="flex justify-between text-[13px] sm:text-sm text-[#242424]"
                   >
                     <span>
                       {quantity} × {item.name}
@@ -110,7 +110,7 @@ export const SoloFallbackPage: React.FC = () => {
                   </div>
                 ))}
               </div>
-              <div className="pt-2 border-t border-[#F0E6DC] space-y-1 text-xs">
+              <div className="pt-2 border-t border-[#F0E6DC] space-y-1 text-[13px]">
                 <div className="flex justify-between text-[#686868]">
                   <span>Food subtotal</span>
                   <span>₹{subtotal}</span>
@@ -119,13 +119,17 @@ export const SoloFallbackPage: React.FC = () => {
                   <span>Individual delivery fee</span>
                   <span>₹{restaurant.individualDeliveryFee}</span>
                 </div>
-                <div className="flex justify-between text-sm font-extrabold text-[#242424] pt-1">
+                <div className="flex justify-between text-[15px] font-extrabold text-[#242424] pt-1">
                   <span>Solo Order Total</span>
                   <span>₹{soloTotal}</span>
                 </div>
               </div>
             </>
           )}
+
+          <p className="text-xs text-[#686868] pt-1">
+            <strong className="text-[#242424]">Solo-price protected:</strong> your delivery fee will never exceed your ₹{restaurant.individualDeliveryFee} solo delivery fee.
+          </p>
         </div>
 
         <div className="space-y-2.5 pt-1">

@@ -238,11 +238,11 @@ export const CheckoutPage: React.FC = () => {
   ];
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 animate-fade-up">
+    <div className="max-w-5xl mx-auto space-y-6 animate-fade-up">
       <button
         type="button"
         onClick={() => navigate(-1)}
-        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#686868] hover:text-[#242424]"
+        className="inline-flex items-center gap-1.5 type-card-meta font-bold text-[#686868] hover:text-[#242424]"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>Back</span>
@@ -251,7 +251,7 @@ export const CheckoutPage: React.FC = () => {
       <div>
         <div className="flex items-center gap-2 mb-1">
           <span
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold ${
+            className={`inline-flex items-center gap-1 px-3 py-1 rounded-full type-card-meta font-bold ${
               isSharedValid
                 ? 'bg-emerald-50 text-[#16834A] border border-emerald-200'
                 : 'bg-[#FFF2E6] text-[#E96B10]'
@@ -265,10 +265,10 @@ export const CheckoutPage: React.FC = () => {
             </span>
           </span>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#242424]">
+        <h1 className="type-page-heading">
           Confirm Your Own Order
         </h1>
-        <p className="text-sm text-[#686868] mt-1">
+        <p className="type-section-subtitle mt-1">
           Ordering as <span className="font-bold text-[#242424]">{profile.name}</span> · {restaurant.name} · Drop-off at {currentLocation.clusterName}
         </p>
       </div>
@@ -277,10 +277,10 @@ export const CheckoutPage: React.FC = () => {
       <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-[#16834A] shrink-0 mt-0.5" />
         <div>
-          <p className="text-sm font-bold text-[#242424]">
+          <p className="text-[15px] font-bold text-[#242424]">
             Your food order and payment remain completely separate.
           </p>
-          <p className="text-xs text-[#686868] mt-0.5">
+          <p className="text-[13px] sm:text-sm text-[#686868] mt-0.5">
             You are only paying for your own items and your own delivery allocation. No shared cart and no splitting food bills with anyone else.
           </p>
         </div>
@@ -290,14 +290,14 @@ export const CheckoutPage: React.FC = () => {
         {/* Left: Items & Payment Method */}
         <div className="md:col-span-7 space-y-5">
           <div className="bg-white rounded-2xl border border-[#F0E6DC] p-4 sm:p-5 space-y-3">
-            <h2 className="text-sm font-bold text-[#242424]">
+            <h2 className="text-[15px] font-bold text-[#242424]">
               Your Items ({restaurant.name})
             </h2>
             <div className="space-y-2">
               {cartItems.map(({ item, quantity }) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between text-xs py-1.5 border-b border-[#F0E6DC] last:border-b-0"
+                  className="flex items-center justify-between text-[13px] sm:text-sm py-1.5 border-b border-[#F0E6DC] last:border-b-0"
                 >
                   <div>
                     <span className="font-semibold text-[#242424]">
@@ -314,10 +314,10 @@ export const CheckoutPage: React.FC = () => {
 
           <div className="bg-white rounded-2xl border border-[#F0E6DC] p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-[#242424]">
+              <h2 className="text-[15px] font-bold text-[#242424]">
                 Payment Method (Demo Only)
               </h2>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#686868]">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#686868]">
                 <Lock className="w-3 h-3" />
                 Simulated
               </span>
@@ -349,10 +349,10 @@ export const CheckoutPage: React.FC = () => {
                         <Icon className="w-4 h-4" />
                       </div>
                       <div>
-                        <p className="text-xs sm:text-sm font-bold text-[#242424]">
+                        <p className="text-sm font-bold text-[#242424]">
                           {opt.label}
                         </p>
-                        <p className="text-[11px] text-[#686868]">{opt.sub}</p>
+                        <p className="text-xs sm:text-[13px] text-[#686868]">{opt.sub}</p>
                       </div>
                     </div>
                     {active && <CheckCircle2 className="w-4 h-4 text-[#FC8019] shrink-0" />}
@@ -365,9 +365,9 @@ export const CheckoutPage: React.FC = () => {
 
         {/* Right: Bill Summary */}
         <div className="md:col-span-5 bg-white rounded-2xl border border-[#F0E6DC] p-5 space-y-4 shadow-xs">
-          <h2 className="text-sm font-bold text-[#242424]">Your Bill Summary</h2>
+          <h2 className="text-[15px] font-bold text-[#242424]">Your Bill Summary</h2>
 
-          <div className="space-y-2 text-xs">
+          <div className="space-y-2 text-[13px] sm:text-sm">
             <div className="flex justify-between text-[#686868]">
               <span>Your subtotal</span>
               <span className="font-semibold text-[#242424]">₹{subtotal}</span>
@@ -397,24 +397,28 @@ export const CheckoutPage: React.FC = () => {
               </div>
             )}
 
-            <div className="pt-2.5 border-t border-dashed border-[#F0E6DC] flex justify-between text-base font-extrabold text-[#242424]">
+            <div className="pt-2.5 border-t border-dashed border-[#F0E6DC] flex justify-between text-base sm:text-[17px] font-extrabold text-[#242424]">
               <span>Total to Pay</span>
               <span>₹{totalAmount}</span>
             </div>
           </div>
 
+          <p className="text-xs text-[#686868] bg-[#FFF9F3] border border-[#F0E6DC] rounded-xl px-3 py-2">
+            <strong className="text-[#242424]">Solo-price protected:</strong> your delivery fee will never exceed your ₹{restaurant.individualDeliveryFee} solo delivery fee.
+          </p>
+
           <button
             type="button"
             disabled={submitting}
             onClick={() => void handleConfirmAndPay()}
-            className="w-full py-3.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white text-sm font-extrabold transition-colors shadow-sm"
+            className="w-full py-3.5 px-4 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white text-sm sm:text-[15px] font-extrabold transition-colors shadow-sm"
           >
             {submitting
               ? 'Confirming Order...'
               : `Place My Separate Order · ₹${totalAmount}`}
           </button>
 
-          <p className="text-[11px] text-[#686868] text-center">
+          <p className="text-xs text-[#686868] text-center">
             Demo payment only. Clicking confirms your simulated order and starts delivery tracking.
           </p>
         </div>

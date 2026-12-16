@@ -46,15 +46,15 @@ export const MyRequestsPage: React.FC = () => {
     <div className="space-y-6 animate-fade-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#242424]">My Shared Requests</h1>
-          <p className="text-sm text-[#686868]">
+          <h1 className="type-page-heading">My Shared Requests</h1>
+          <p className="type-section-subtitle">
             Track requests you started or joined across nearby student clusters.
           </p>
         </div>
 
         <Link
           to="/discover"
-          className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-bold"
+          className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
         >
           <Compass className="w-4 h-4" />
           <span>Discover Requests</span>
@@ -68,7 +68,7 @@ export const MyRequestsPage: React.FC = () => {
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-colors ${
+            className={`px-3.5 py-2 rounded-xl text-[13px] font-bold shrink-0 transition-colors ${
               tab === t.id
                 ? 'bg-[#242424] text-white'
                 : 'bg-white border border-[#F0E6DC] text-[#686868] hover:text-[#242424]'
@@ -83,21 +83,21 @@ export const MyRequestsPage: React.FC = () => {
       {list.length === 0 ? (
         <div className="bg-white rounded-2xl border border-[#F0E6DC] p-8 text-center space-y-3">
           <Radio className="w-7 h-7 text-[#FC8019] mx-auto" />
-          <p className="text-sm font-bold text-[#242424]">
+          <p className="text-[15px] font-bold text-[#242424]">
             No requests in this category yet
           </p>
-          <p className="text-xs text-[#686868] max-w-md mx-auto">
+          <p className="text-sm text-[#686868] max-w-md mx-auto">
             Pick a restaurant, add your items, and start or join a nearby shared delivery request.
           </p>
           <Link
             to="/"
-            className="inline-block px-4 py-2 rounded-xl bg-[#FFF2E6] text-[#E96B10] text-xs font-bold"
+            className="inline-block px-4 py-2 rounded-xl bg-[#FFF2E6] text-[#E96B10] text-sm font-bold"
           >
             Browse Restaurants
           </Link>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {list.map((req) => {
             const restaurant = restaurants.find((r) => r.id === req.restaurantId);
             return (
@@ -107,20 +107,20 @@ export const MyRequestsPage: React.FC = () => {
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-base font-bold text-[#242424]">
+                    <span className="type-restaurant-title">
                       {restaurant?.name ?? req.restaurantId}
                     </span>
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#FFF2E6] text-[#E96B10] capitalize">
+                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#FFF2E6] text-[#E96B10] capitalize">
                       {req.status}
                     </span>
                   </div>
-                  <p className="text-xs text-[#686868]">
+                  <p className="text-[13px] text-[#686868]">
                     {req.approximateArea} · Started by{' '}
                     {req.creatorId === profile.id
                       ? `${profile.name} (You)`
                       : req.creatorName}
                   </p>
-                  <div className="flex items-center gap-4 text-xs font-semibold text-[#242424] pt-1">
+                  <div className="flex items-center gap-4 text-[13px] font-semibold text-[#242424] pt-1">
                     <span className="inline-flex items-center gap-1">
                       <Users className="w-3.5 h-3.5 text-[#FC8019]" />
                       {req.participants.length}/{req.maxParticipants} students
@@ -144,14 +144,14 @@ export const MyRequestsPage: React.FC = () => {
                         onClick={() =>
                           navigate(`/matching/${req.restaurantId}/${req.id}`)
                         }
-                        className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-bold"
+                        className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
                       >
                         Open Match Room
                       </button>
                       <button
                         type="button"
                         onClick={() => leaveSharedRequest(req.id)}
-                        className="px-3 py-2 rounded-xl border border-[#F0E6DC] text-xs font-bold text-[#686868] hover:text-red-700"
+                        className="px-3.5 py-2 rounded-xl border border-[#F0E6DC] text-sm font-bold text-[#686868] hover:text-red-700"
                       >
                         Cancel
                       </button>
@@ -163,7 +163,7 @@ export const MyRequestsPage: React.FC = () => {
                       onClick={() =>
                         navigate(`/fallback/${req.restaurantId}?requestId=${req.id}`)
                       }
-                      className="px-4 py-2 rounded-xl bg-[#242424] text-white text-xs font-bold"
+                      className="px-4 py-2 rounded-xl bg-[#242424] text-white text-sm font-bold"
                     >
                       Solo Fallback
                     </button>

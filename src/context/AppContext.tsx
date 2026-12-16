@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   INITIAL_STUDENT_PROFILE,
   MENU_ITEMS,
@@ -14,6 +15,12 @@ import {
   STUDENT_LOCATIONS,
 } from '../data/mockData';
 import { apiClient } from '../services/api';
+import {
+  cartsEqual,
+  mapStoredCarts,
+  mergeServerCarts,
+  shouldCommitSyncResult,
+} from '../utils/syncGuards';
 import {
   CartItem,
   DeliveryStop,
@@ -178,8 +185,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [isPolling, setIsPolling] = useState(false);
 
+  const location = useLocation();
   const userIdRef = useRef(currentUserId);
   userIdRef.current = currentUserId;
+  const menuItemsRef = useRef<MenuItem[]>(menuItems);
+  menuItemsRef.current = menuItems;
+
+  const creatingRequestRef = useRef(false);
+  const initialBootDoneRef = useRef(false);
+  const personaEpochRef = useRef(0);
+  const syncSeqRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | null>(null);
+  const pollAbortRef = useRef<AbortController | null>(null);
+  const pollInFlightRef = useRef(false);
+  const pendingCartRestaurantsRef = useRef<Set<string>>(new Set());
+  const pendingProfileSyncRef = useRef(false);
+  const profileRef = useRef<StudentProfile>(profile);
+  profileRef.current = profile;
+  const customLocationLabelRef = useRef<string>(customLocationLabel);
+  customLocationLabelRef.current = customLocationLabel;
+  const cartWriteSeqRef = useRef<Record<string, number>>({});
+  const cartWriteChainRef = useRef<Record<string, Promise<void>>>({});
+  const lastSyncedPathRef = useRef(location.pathname);
+
+  const applySyncedUser = useCallback((user: DemoPersona) => {
+    const mappedLoc = mapPersonaToLocation(user);
+    const nextProfile: StudentProfile = {
+      id: user.id,
+      name: user.name,
+      initials: user.initials,
+      avatarColor: user.avatarColor,
+      locationId: user.locationId ?? mappedLoc.id,
+      accommodationLabel: user.accommodationCluster,
+      trustGroup: user.trustGroup,
+      defaultPreference: user.defaultPreference ?? 'trusted_first',
+      shareApproximateAreaOnly: user.shareApproximateAreaOnly ?? true,
+      hideExactFlatNumber: user.hideExactFlatNumber ?? true,
+    };
+
+    const prev = profileRef.current;
+    const profileChanged =
+      prev.id !== nextProfile.id ||
+      prev.name !== nextProfile.name ||
+      prev.initials !== nextProfile.initials ||
+      prev.avatarColor !== nextProfile.avatarColor ||
+      prev.locationId !== nextProfile.locationId ||
+      prev.accommodationLabel !== nextProfile.accommodationLabel ||
+      prev.trustGroup !== nextProfile.trustGroup ||
+      prev.defaultPreference !== nextProfile.defaultPreference ||
+      prev.shareApproximateAreaOnly !== nextProfile.shareApproximateAreaOnly ||
+      prev.hideExactFlatNumber !== nextProfile.hideExactFlatNumber;
+
+    if (profileChanged) {
+      profileRef.current = nextProfile;
+      setProfile(nextProfile);
+    }
+
+    if (customLocationLabelRef.current !== user.accommodationCluster) {
+      customLocationLabelRef.current = user.accommodationCluster;
+      setCustomLocationLabel(user.accommodationCluster);
+    }
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -188,7 +254,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const showToast = useCallback(
     (toast: Omit<ToastMessage, 'id'>) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setToasts((prev) => [...prev.slice(-2), { ...toast, id }]);
+      setToasts((prev) => {
+        const hasIdentical = prev.some(
+          (t) =>
+            t.type === toast.type &&
+            t.title === toast.title &&
+            t.description === toast.description
+        );
+        if (hasIdentical) return prev;
+        return [...prev.slice(-2), { ...toast, id }];
+      });
       window.setTimeout(() => {
         dismissToast(id);
       }, 3800);
@@ -197,128 +272,252 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const loadForUser = useCallback(
-    async (userId: string, initialLoad = false) => {
-      if (initialLoad) {
+    async (userId: string, showInitialSkeleton = false) => {
+      loadAbortRef.current?.abort();
+      pollAbortRef.current?.abort();
+      pollInFlightRef.current = false;
+
+      const controller = new AbortController();
+      loadAbortRef.current = controller;
+      const capturedEpoch = personaEpochRef.current;
+      const startedSeq = ++syncSeqRef.current;
+
+      if (showInitialSkeleton) {
         setConnectionStatus('loading');
+      } else {
+        setIsPolling(true);
       }
+
       try {
         const [boot, reqRes, myReqRes, ordRes] = await Promise.all([
-          apiClient.bootstrap(userId),
-          apiClient.listRequests(userId),
-          apiClient.listMyRequests(userId),
-          apiClient.listOrders(userId),
+          apiClient.bootstrap(userId, controller.signal),
+          apiClient.listRequests(userId, undefined, controller.signal),
+          apiClient.listMyRequests(userId, controller.signal),
+          apiClient.listOrders(userId, controller.signal),
         ]);
 
-        if (userIdRef.current !== userId) return;
+        if (
+          !shouldCommitSyncResult({
+            aborted: controller.signal.aborted,
+            capturedEpoch,
+            currentEpoch: personaEpochRef.current,
+            capturedUserId: userId,
+            currentUserId: userIdRef.current,
+            startedSeq,
+            currentSeq: syncSeqRef.current,
+            force: true,
+          })
+        ) {
+          return;
+        }
 
+        initialBootDoneRef.current = true;
         setDemoPersonas(boot.users.filter((u) => u.isDemoPersona));
         if (Array.isArray(boot.locations) && boot.locations.length > 0) {
           setLocations(boot.locations);
         }
         setRestaurants(boot.restaurants);
         setMenuItems(boot.menuItems);
+        menuItemsRef.current = boot.menuItems;
 
-        const mappedLoc = mapPersonaToLocation(boot.currentUser);
-        setProfile({
-          id: boot.currentUser.id,
-          name: boot.currentUser.name,
-          initials: boot.currentUser.initials,
-          avatarColor: boot.currentUser.avatarColor,
-          locationId: boot.currentUser.locationId ?? mappedLoc.id,
-          accommodationLabel: boot.currentUser.accommodationCluster,
-          trustGroup: boot.currentUser.trustGroup,
-          defaultPreference: boot.currentUser.defaultPreference ?? 'trusted_first',
-          shareApproximateAreaOnly: boot.currentUser.shareApproximateAreaOnly ?? true,
-          hideExactFlatNumber: boot.currentUser.hideExactFlatNumber ?? true,
-        });
-        setCustomLocationLabel(boot.currentUser.accommodationCluster);
+        applySyncedUser(boot.currentUser);
 
-        // Convert backend cart map into CartItem[]
-        const menuMap = new Map(boot.menuItems.map((m) => [m.id, m]));
-        const nextCarts: Record<string, CartItem[]> = {};
-        for (const [restId, storedList] of Object.entries(boot.carts)) {
-          nextCarts[restId] = storedList
-            .map((entry) => {
-              const found = menuMap.get(entry.id);
-              const item: MenuItem = found ?? {
-                id: entry.id,
-                restaurantId: restId,
-                name: entry.name,
-                description: entry.description,
-                price: entry.price,
-                category: entry.category,
-                isVeg: entry.isVeg,
-                imageUrl: entry.imageUrl,
-              };
-              return { item, quantity: entry.quantity };
-            })
-            .filter((c) => c.quantity > 0);
-        }
-
-        cartsRef.current = nextCarts;
-        setCarts(nextCarts);
+        const serverCarts = mapStoredCarts(boot.carts, boot.menuItems);
+        const mergedCarts = mergeServerCarts(
+          cartsRef.current,
+          serverCarts,
+          pendingCartRestaurantsRef.current
+        );
+        cartsRef.current = mergedCarts;
+        setCarts(mergedCarts);
         setRequests(reqRes.requests);
         setMyRequests(myReqRes.requests);
         setOrders(ordRes.orders);
         setConnectionStatus('connected');
         setConnectionError(null);
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+        if (
+          capturedEpoch !== personaEpochRef.current ||
+          userIdRef.current !== userId
+        ) {
+          return;
+        }
         const message =
           err instanceof Error
             ? err.message
             : 'Unable to connect to the backend API.';
         setConnectionStatus('error');
         setConnectionError(message);
+      } finally {
+        if (loadAbortRef.current === controller) {
+          setIsPolling(false);
+        }
       }
     },
     []
   );
 
-  const pollUpdates = useCallback(async () => {
-    const uid = userIdRef.current;
-    setIsPolling(true);
-    try {
-      const [reqRes, myReqRes, ordRes] = await Promise.all([
-        apiClient.listRequests(uid),
-        apiClient.listMyRequests(uid),
-        apiClient.listOrders(uid),
-      ]);
-      if (userIdRef.current !== uid) return;
+  const pollUpdates = useCallback(
+    async (options?: { force?: boolean; bumpSeq?: boolean }) => {
+      const force = Boolean(options?.force);
+      if (options?.bumpSeq) {
+        syncSeqRef.current += 1;
+      }
 
-      setRequests(reqRes.requests);
-      setMyRequests(myReqRes.requests);
-      setOrders(ordRes.orders);
-      setConnectionStatus('connected');
-      setConnectionError(null);
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Lost connection to backend API.';
-      setConnectionStatus('error');
-      setConnectionError(message);
-    } finally {
-      setIsPolling(false);
-    }
-  }, []);
+      if (!force && pollInFlightRef.current) {
+        return;
+      }
+      if (force && pollAbortRef.current) {
+        pollAbortRef.current.abort();
+      }
 
-  // Initial load on mount & whenever persona changes
+      const controller = new AbortController();
+      pollAbortRef.current = controller;
+      pollInFlightRef.current = true;
+
+      const uid = userIdRef.current;
+      const capturedEpoch = personaEpochRef.current;
+      const startedSeq = syncSeqRef.current;
+
+      setIsPolling(true);
+      try {
+        const [reqRes, myReqRes, ordRes, cartRes, meRes] = await Promise.all([
+          apiClient.listRequests(uid, undefined, controller.signal),
+          apiClient.listMyRequests(uid, controller.signal),
+          apiClient.listOrders(uid, controller.signal),
+          apiClient.getCarts(uid, controller.signal),
+          apiClient.getMe(uid, controller.signal),
+        ]);
+
+        if (
+          !shouldCommitSyncResult({
+            aborted: controller.signal.aborted,
+            capturedEpoch,
+            currentEpoch: personaEpochRef.current,
+            capturedUserId: uid,
+            currentUserId: userIdRef.current,
+            startedSeq,
+            currentSeq: syncSeqRef.current,
+            force,
+          })
+        ) {
+          return;
+        }
+
+        setRequests(reqRes.requests);
+        setMyRequests(myReqRes.requests);
+        setOrders(ordRes.orders);
+
+        if (!pendingProfileSyncRef.current) {
+          applySyncedUser(meRes.currentUser);
+        }
+
+        const serverCarts = mapStoredCarts(cartRes.carts, menuItemsRef.current);
+        const mergedCarts = mergeServerCarts(
+          cartsRef.current,
+          serverCarts,
+          pendingCartRestaurantsRef.current
+        );
+        if (!cartsEqual(cartsRef.current, mergedCarts)) {
+          cartsRef.current = mergedCarts;
+          setCarts(mergedCarts);
+        }
+
+        setConnectionStatus('connected');
+        setConnectionError(null);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+        if (
+          capturedEpoch !== personaEpochRef.current ||
+          userIdRef.current !== uid
+        ) {
+          return;
+        }
+        // Preserve existing valid state on temporary network interruption
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Lost connection to backend API.';
+        setConnectionStatus('error');
+        setConnectionError(message);
+      } finally {
+        if (pollAbortRef.current === controller) {
+          pollInFlightRef.current = false;
+          setIsPolling(false);
+        }
+      }
+    },
+    []
+  );
+
+  // Initial load on mount & persona changes
   useEffect(() => {
-    void loadForUser(currentUserId, true);
+    const showSkeleton = !initialBootDoneRef.current;
+    void loadForUser(currentUserId, showSkeleton);
+    return () => {
+      loadAbortRef.current?.abort();
+    };
   }, [currentUserId, loadForUser]);
 
-  // Poll backend every 2.5 seconds for multi-user updates
+  // Background polling every 2.5 seconds (pauses when tab hidden)
   useEffect(() => {
     const timer = window.setInterval(() => {
-      void pollUpdates();
+      if (document.visibilityState === 'visible') {
+        void pollUpdates();
+      }
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [pollUpdates]);
+
+  // Immediate refresh on tab visibility, window focus, and network reconnect
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void pollUpdates({ force: true });
+      }
+    };
+    const handleFocus = () => {
+      void pollUpdates({ force: true });
+    };
+    const handleOnline = () => {
+      void pollUpdates({ force: true });
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [pollUpdates]);
+
+  // Silent background refresh on route navigation
+  useEffect(() => {
+    if (lastSyncedPathRef.current !== location.pathname) {
+      lastSyncedPathRef.current = location.pathname;
+      if (initialBootDoneRef.current) {
+        void pollUpdates({ force: true });
+      }
+    }
+  }, [location.pathname, pollUpdates]);
 
   // Smooth 1-second local countdown tick between polls
   useEffect(() => {
     const ticker = window.setInterval(() => {
       setRequests((prev) =>
+        prev.map((r) =>
+          (r.status === 'waiting' || r.status === 'ready') && r.remainingSeconds > 0
+            ? { ...r, remainingSeconds: r.remainingSeconds - 1 }
+            : r
+        )
+      );
+      setMyRequests((prev) =>
         prev.map((r) =>
           (r.status === 'waiting' || r.status === 'ready') && r.remainingSeconds > 0
             ? { ...r, remainingSeconds: r.remainingSeconds - 1 }
@@ -336,8 +535,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } catch {
         // Ignore sessionStorage errors
       }
+      if (userId === userIdRef.current) {
+        await loadForUser(userId, false);
+        return;
+      }
+
+      // Advance epoch synchronously & abort any pending requests for previous persona
+      personaEpochRef.current += 1;
+      syncSeqRef.current += 1;
+      loadAbortRef.current?.abort();
+      pollAbortRef.current?.abort();
+      pollInFlightRef.current = false;
+      pendingCartRestaurantsRef.current.clear();
+      pendingProfileSyncRef.current = false;
+      cartWriteSeqRef.current = {};
+
+      // Synchronously clear previous persona state so stale persona data never leaks
+      userIdRef.current = userId;
+      cartsRef.current = {};
+      setCarts({});
+      setRequests([]);
+      setMyRequests([]);
+      setOrders([]);
+      setNotifications([]);
       setActiveRequestId(null);
       setCurrentUserId(userId);
+
       const target = demoPersonas.find((u) => u.id === userId);
       showToast({
         title: `Switched demo user to ${target?.name ?? userId}`,
@@ -345,11 +568,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         type: 'info',
       });
     },
-    [demoPersonas, showToast]
+    [demoPersonas, loadForUser, showToast]
   );
 
   const refreshAll = useCallback(async () => {
-    await loadForUser(userIdRef.current, true);
+    await loadForUser(userIdRef.current, !initialBootDoneRef.current);
   }, [loadForUser]);
 
   const currentLocation = useMemo(() => {
@@ -368,18 +591,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateLocation = useCallback(
     async (locationId: string, customLabel?: string) => {
+      const uid = userIdRef.current;
+      const capturedEpoch = personaEpochRef.current;
+      pendingProfileSyncRef.current = true;
       try {
-        const { currentUser } = await apiClient.updateMyLocation(
-          userIdRef.current,
-          { locationId, customLabel }
-        );
-        setProfile((prev) => ({
-          ...prev,
-          locationId: currentUser.locationId ?? locationId,
-          accommodationLabel: currentUser.accommodationCluster,
-        }));
-        setCustomLocationLabel(currentUser.accommodationCluster);
-        await pollUpdates();
+        const { currentUser } = await apiClient.updateMyLocation(uid, {
+          locationId,
+          customLabel,
+        });
+        if (capturedEpoch !== personaEpochRef.current || userIdRef.current !== uid) {
+          return;
+        }
+        applySyncedUser(currentUser);
+        pendingProfileSyncRef.current = false;
+        await pollUpdates({ force: true, bumpSeq: true });
         showToast({
           title: 'Area updated & saved',
           description: currentUser.accommodationCluster,
@@ -393,33 +618,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           description: message,
           type: 'error',
         });
+      } finally {
+        if (capturedEpoch === personaEpochRef.current && userIdRef.current === uid) {
+          pendingProfileSyncRef.current = false;
+        }
       }
     },
-    [pollUpdates, showToast]
+    [applySyncedUser, pollUpdates, showToast]
   );
 
   const updateProfile = useCallback(
     async (patch: Partial<StudentProfile>) => {
+      const uid = userIdRef.current;
+      const capturedEpoch = personaEpochRef.current;
+      pendingProfileSyncRef.current = true;
       try {
-        const { currentUser } = await apiClient.updateMyPreferences(
-          userIdRef.current,
-          {
-            defaultPreference: patch.defaultPreference,
-            shareApproximateAreaOnly: patch.shareApproximateAreaOnly,
-            hideExactFlatNumber: patch.hideExactFlatNumber,
-          }
-        );
-        setProfile((prev) => ({
-          ...prev,
-          ...patch,
-          defaultPreference:
-            currentUser.defaultPreference ?? prev.defaultPreference,
-          shareApproximateAreaOnly:
-            currentUser.shareApproximateAreaOnly ?? prev.shareApproximateAreaOnly,
-          hideExactFlatNumber:
-            currentUser.hideExactFlatNumber ?? prev.hideExactFlatNumber,
-        }));
-        await pollUpdates();
+        const { currentUser } = await apiClient.updateMyPreferences(uid, {
+          defaultPreference: patch.defaultPreference,
+          shareApproximateAreaOnly: patch.shareApproximateAreaOnly,
+          hideExactFlatNumber: patch.hideExactFlatNumber,
+        });
+        if (capturedEpoch !== personaEpochRef.current || userIdRef.current !== uid) {
+          return;
+        }
+        applySyncedUser(currentUser);
+        pendingProfileSyncRef.current = false;
+        await pollUpdates({ force: true, bumpSeq: true });
         showToast({
           title: 'Preferences saved',
           type: 'success',
@@ -432,34 +656,103 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           description: message,
           type: 'error',
         });
+      } finally {
+        if (capturedEpoch === personaEpochRef.current && userIdRef.current === uid) {
+          pendingProfileSyncRef.current = false;
+        }
       }
     },
-    [pollUpdates, showToast]
+    [applySyncedUser, pollUpdates, showToast]
   );
 
   const syncCartToServer = useCallback(
     async (restaurantId: string, nextItems: CartItem[]) => {
-      try {
-        await apiClient.saveCart(
-          userIdRef.current,
-          restaurantId,
-          nextItems.map((c) => ({ itemId: c.item.id, quantity: c.quantity }))
-        );
-        await pollUpdates();
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : 'Failed to persist cart to server.';
-        setConnectionStatus('error');
-        setConnectionError(message);
-        showToast({
-          title: 'Cart sync failed',
-          description: message,
-          type: 'error',
+      const uid = userIdRef.current;
+      const capturedEpoch = personaEpochRef.current;
+      const seq = (cartWriteSeqRef.current[restaurantId] ?? 0) + 1;
+      cartWriteSeqRef.current[restaurantId] = seq;
+      pendingCartRestaurantsRef.current.add(restaurantId);
+
+      const prevChain = cartWriteChainRef.current[restaurantId] ?? Promise.resolve();
+      const nextChain = prevChain
+        .catch(() => undefined)
+        .then(async () => {
+          if (capturedEpoch !== personaEpochRef.current || userIdRef.current !== uid) {
+            return;
+          }
+          try {
+            await apiClient.saveCart(
+              uid,
+              restaurantId,
+              nextItems.map((c) => ({ itemId: c.item.id, quantity: c.quantity }))
+            );
+            if (capturedEpoch !== personaEpochRef.current || userIdRef.current !== uid) {
+              return;
+            }
+            if (cartWriteSeqRef.current[restaurantId] === seq) {
+              pendingCartRestaurantsRef.current.delete(restaurantId);
+              await pollUpdates({ force: true, bumpSeq: true });
+            }
+          } catch (err) {
+            if (capturedEpoch !== personaEpochRef.current || userIdRef.current !== uid) {
+              return;
+            }
+            if (cartWriteSeqRef.current[restaurantId] === seq) {
+              pendingCartRestaurantsRef.current.delete(restaurantId);
+            }
+            const message =
+              err instanceof Error ? err.message : 'Failed to persist cart to server.';
+            setConnectionStatus('error');
+            setConnectionError(message);
+            showToast({
+              title: 'Cart sync failed',
+              description: message,
+              type: 'error',
+            });
+          }
         });
-      }
+
+      cartWriteChainRef.current[restaurantId] = nextChain;
+      await nextChain;
     },
     [pollUpdates, showToast]
   );
+
+  const invalidateLocalReadiness = useCallback((restaurantId: string) => {
+    const uid = userIdRef.current;
+    const apply = (list: typeof requests) =>
+      list.map((req) => {
+        if (
+          req.restaurantId !== restaurantId ||
+          !req.isUserInvolved ||
+          req.hasUserConfirmed ||
+          (req.status !== 'waiting' && req.status !== 'ready') ||
+          !req.hasUserCartReady
+        ) {
+          return req;
+        }
+        const updatedParticipants = req.participants.map((p) =>
+          p.id === uid || p.isCurrentUser ? { ...p, cartReady: false } : p
+        );
+        const someReady = updatedParticipants.some(
+          (p) => p.hasConfirmed || p.cartReady
+        );
+        return {
+          ...req,
+          hasUserCartReady: false,
+          status: 'waiting' as const,
+          lifecycleStage:
+            updatedParticipants.length < req.minParticipants
+              ? ('WAITING_FOR_PARTICIPANTS' as const)
+              : someReady
+              ? ('AWAITING_CONFIRMATIONS' as const)
+              : ('COLLECTING_CARTS' as const),
+          participants: updatedParticipants,
+        };
+      });
+    setRequests((prev) => apply(prev));
+    setMyRequests((prev) => apply(prev));
+  }, []);
 
   const addToCart = useCallback(
     (restaurantId: string, item: MenuItem) => {
@@ -473,6 +766,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const nextCarts = { ...cartsRef.current, [restaurantId]: nextForRest };
       cartsRef.current = nextCarts;
       setCarts(nextCarts);
+      invalidateLocalReadiness(restaurantId);
       void syncCartToServer(restaurantId, nextForRest);
       showToast({
         title: `Added ${item.name}`,
@@ -480,7 +774,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         type: 'success',
       });
     },
-    [profile.name, showToast, syncCartToServer]
+    [invalidateLocalReadiness, profile.name, showToast, syncCartToServer]
   );
 
   const updateCartQuantity = useCallback(
@@ -494,9 +788,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const nextCarts = { ...cartsRef.current, [restaurantId]: nextForRest };
       cartsRef.current = nextCarts;
       setCarts(nextCarts);
+      invalidateLocalReadiness(restaurantId);
       void syncCartToServer(restaurantId, nextForRest);
     },
-    [syncCartToServer]
+    [invalidateLocalReadiness, syncCartToServer]
   );
 
   const clearCart = useCallback(
@@ -504,9 +799,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const nextCarts = { ...cartsRef.current, [restaurantId]: [] };
       cartsRef.current = nextCarts;
       setCarts(nextCarts);
+      invalidateLocalReadiness(restaurantId);
       void syncCartToServer(restaurantId, []);
     },
-    [syncCartToServer]
+    [invalidateLocalReadiness, syncCartToServer]
   );
 
   const getCartItems = useCallback(
@@ -561,13 +857,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       matchingWindowMinutes: MatchingWindowMinutes;
       matchingPreference: MatchingPreference;
     }): Promise<SharedRequest | null> => {
+      if (creatingRequestRef.current) {
+        return null;
+      }
+      creatingRequestRef.current = true;
       try {
         const { request } = await apiClient.createRequest(
           userIdRef.current,
           params
         );
         setActiveRequestId(request.id);
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         setNotifications((prev) => [
           {
             id: `notif-${Date.now()}`,
@@ -593,6 +893,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           type: 'error',
         });
         return null;
+      } finally {
+        creatingRequestRef.current = false;
       }
     },
     [pollUpdates, showToast]
@@ -606,7 +908,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           requestId
         );
         setActiveRequestId(request.id);
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         showToast({
           title: 'Joined shared request',
           description:
@@ -624,7 +926,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           description: message,
           type: 'warning',
         });
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         return { ok: false, error: message };
       }
     },
@@ -638,7 +940,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (activeRequestId === requestId) {
           setActiveRequestId(null);
         }
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         showToast({
           title: 'Left shared request',
           description: 'Remaining participants and delivery shares recalculated.',
@@ -664,7 +966,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           userIdRef.current,
           requestId
         );
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         const stage = request.lifecycleStage;
         showToast({
           title:
@@ -688,7 +990,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           description: message,
           type: 'warning',
         });
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         return { ok: false, error: message };
       }
     },
@@ -712,7 +1014,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : targetUserId;
       try {
         await apiClient.joinRequest(actor, requestId);
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         showToast({
           title: 'Peer joined request',
           description: 'Database updated and delivery costs recalculated.',
@@ -741,7 +1043,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!targetPeer) return;
       try {
         await apiClient.leaveRequest(targetPeer.id, requestId);
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         showToast({
           title: `${targetPeer.name} left the request`,
           description: 'Cost shares recalculated cleanly.',
@@ -760,7 +1062,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (requestId: string) => {
       try {
         await apiClient.expireRequestDemo(userIdRef.current, requestId);
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         showToast({
           title: 'Matching window expired',
           description: 'Solo Order Fallback is now active.',
@@ -779,7 +1081,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (requestId: string) => {
       try {
         await apiClient.retryRequest(userIdRef.current, requestId);
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         showToast({
           title: 'Matching restarted',
           description: 'Matching window refreshed.',
@@ -814,7 +1116,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const nextCarts = { ...cartsRef.current, [params.restaurantId]: [] };
         cartsRef.current = nextCarts;
         setCarts(nextCarts);
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         setNotifications((prev) => [
           {
             id: `notif-${Date.now()}`,
@@ -843,7 +1145,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           description: message,
           type: 'error',
         });
-        await pollUpdates();
+        await pollUpdates({ force: true, bumpSeq: true });
         return null;
       }
     },
@@ -852,16 +1154,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const advanceOrderTracking = useCallback(
     async (orderId: string) => {
+      const uid = userIdRef.current;
+      const capturedEpoch = personaEpochRef.current;
       try {
-        const { order } = await apiClient.advanceOrder(userIdRef.current, orderId);
+        const { order } = await apiClient.advanceOrder(uid, orderId);
+        if (capturedEpoch !== personaEpochRef.current || userIdRef.current !== uid) {
+          return;
+        }
         setOrders((prev) => prev.map((o) => (o.id === orderId ? order : o)));
+        await pollUpdates({ force: true, bumpSeq: true });
       } catch (err) {
         const message =
           err instanceof Error ? err.message : 'Failed to advance stage.';
         showToast({ title: 'Error', description: message, type: 'error' });
       }
     },
-    [showToast]
+    [pollUpdates, showToast]
   );
 
   const markNotificationsRead = useCallback(() => {
@@ -871,8 +1179,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resetDemo = useCallback(async () => {
     try {
       await apiClient.resetDemo(userIdRef.current, true);
+      pendingCartRestaurantsRef.current.clear();
+      cartWriteSeqRef.current = {};
       setActiveRequestId(null);
-      await loadForUser(userIdRef.current, true);
+      await loadForUser(userIdRef.current, false);
       showToast({
         title: 'Demo database reset',
         description: 'SQLite tables restored to fresh demo state.',
@@ -888,7 +1198,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshDemoSamples = useCallback(async () => {
     try {
       await apiClient.refreshSamples(userIdRef.current);
-      await pollUpdates();
+      await pollUpdates({ force: true, bumpSeq: true });
       showToast({
         title: 'Demo windows refreshed',
         description: 'Untouched sample requests now have fresh countdown timers.',
