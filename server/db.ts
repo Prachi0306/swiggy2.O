@@ -89,8 +89,17 @@ export function resolveCanonicalClusterLabel(
   return GENERIC_SAFE_AREA_LABEL;
 }
 
+export function resolveDatabasePath(explicitPath?: string): string {
+  if (explicitPath) return explicitPath;
+  const envPath = process.env.DB_PATH?.trim();
+  if (envPath) {
+    return envPath === ':memory:' ? envPath : path.resolve(envPath);
+  }
+  return path.join(DEFAULT_DB_DIR, 'nearby.sqlite');
+}
+
 export function createDatabase(dbPath?: string): DatabaseSync {
-  const resolvedPath = dbPath ?? path.join(DEFAULT_DB_DIR, 'nearby.sqlite');
+  const resolvedPath = resolveDatabasePath(dbPath);
   if (resolvedPath !== ':memory:') {
     fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
   }

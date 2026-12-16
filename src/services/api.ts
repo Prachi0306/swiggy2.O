@@ -31,6 +31,18 @@ export interface BootstrapResponse {
   >;
 }
 
+const RAW_API_BASE_URL =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? import.meta.env.VITE_API_BASE_URL ?? ''
+    : '';
+
+const API_BASE_URL = RAW_API_BASE_URL.trim().replace(/\/+$/, '');
+
+export function buildApiUrl(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE_URL}/api${normalizedPath}`;
+}
+
 async function requestJson<T>(
   path: string,
   userId: string,
@@ -44,7 +56,7 @@ async function requestJson<T>(
 
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(buildApiUrl(path), {
       ...options,
       headers,
     });
@@ -53,7 +65,7 @@ async function requestJson<T>(
       throw err;
     }
     throw new Error(
-      'Unable to reach the Nearby Shared Delivery backend server. Ensure the API server is running on port 3001.'
+      'Unable to reach the Nearby Shared Delivery backend server. Please check your connection and try again.'
     );
   }
 
