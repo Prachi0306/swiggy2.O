@@ -69,6 +69,8 @@ interface AppContextValue {
   connectionStatus: ConnectionStatus;
   connectionError: string | null;
   isPolling: boolean;
+  isInitialLoading: boolean;
+  isServerReady: boolean;
   switchPersona: (userId: string) => Promise<void>;
   refreshAll: () => Promise<void>;
   setActiveRequestId: (id: string | null) => void;
@@ -184,6 +186,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     useState<ConnectionStatus>('loading');
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [isPolling, setIsPolling] = useState(false);
+  const [hasSyncedInitial, setHasSyncedInitial] = useState(false);
 
   const location = useLocation();
   const userIdRef = useRef(currentUserId);
@@ -271,6 +274,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [dismissToast]
   );
 
+  const ensureInitialSyncReady = useCallback(() => {
+    if (initialBootDoneRef.current) return true;
+    showToast({
+      title: 'Connecting to live server',
+      description: 'Please wait a moment for initial synchronization to complete.',
+      type: 'info',
+    });
+    return false;
+  }, [showToast]);
+
   const loadForUser = useCallback(
     async (userId: string, showInitialSkeleton = false) => {
       loadAbortRef.current?.abort();
@@ -312,6 +325,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         initialBootDoneRef.current = true;
+        setHasSyncedInitial(true);
         setDemoPersonas(boot.users.filter((u) => u.isDemoPersona));
         if (Array.isArray(boot.locations) && boot.locations.length > 0) {
           setLocations(boot.locations);
@@ -362,6 +376,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const pollUpdates = useCallback(
     async (options?: { force?: boolean; bumpSeq?: boolean }) => {
+      if (!initialBootDoneRef.current) {
+        return;
+      }
       const force = Boolean(options?.force);
       if (options?.bumpSeq) {
         syncSeqRef.current += 1;
@@ -464,28 +481,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [currentUserId, loadForUser]);
 
-  // Background polling every 2.5 seconds (pauses when tab hidden)
+  // Background polling every 2.5 seconds (pauses when tab hidden or before initial sync completes)
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
+      if (initialBootDoneRef.current && document.visibilityState === 'visible') {
         void pollUpdates();
       }
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [pollUpdates]);
 
-  // Immediate refresh on tab visibility, window focus, and network reconnect
+  // Immediate refresh on tab visibility, window focus, and network reconnect (only after initial sync)
   useEffect(() => {
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
+      if (initialBootDoneRef.current && document.visibilityState === 'visible') {
         void pollUpdates({ force: true });
       }
     };
     const handleFocus = () => {
-      void pollUpdates({ force: true });
+      if (initialBootDoneRef.current) {
+        void pollUpdates({ force: true });
+      }
     };
     const handleOnline = () => {
-      void pollUpdates({ force: true });
+      if (initialBootDoneRef.current) {
+        void pollUpdates({ force: true });
+      }
     };
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('focus', handleFocus);
@@ -530,6 +551,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const switchPersona = useCallback(
     async (userId: string) => {
+      if (!ensureInitialSyncReady()) return;
       try {
         sessionStorage.setItem(SESSION_USER_KEY, userId);
       } catch {
@@ -591,6 +613,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateLocation = useCallback(
     async (locationId: string, customLabel?: string) => {
+      if (!ensureInitialSyncReady()) return;
       const uid = userIdRef.current;
       const capturedEpoch = personaEpochRef.current;
       pendingProfileSyncRef.current = true;
@@ -629,6 +652,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateProfile = useCallback(
     async (patch: Partial<StudentProfile>) => {
+      if (!ensureInitialSyncReady()) return;
       const uid = userIdRef.current;
       const capturedEpoch = personaEpochRef.current;
       pendingProfileSyncRef.current = true;
@@ -756,6 +780,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addToCart = useCallback(
     (restaurantId: string, item: MenuItem) => {
+      if (!ensureInitialSyncReady()) return;
       const current = cartsRef.current[restaurantId] ?? [];
       const existing = current.find((c) => c.item.id === item.id);
       const nextForRest = existing
@@ -779,6 +804,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateCartQuantity = useCallback(
     (restaurantId: string, itemId: string, delta: number) => {
+      if (!ensureInitialSyncReady()) return;
       const current = cartsRef.current[restaurantId] ?? [];
       const nextForRest = current
         .map((c) =>
@@ -796,6 +822,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const clearCart = useCallback(
     (restaurantId: string) => {
+      if (!ensureInitialSyncReady()) return;
       const nextCarts = { ...cartsRef.current, [restaurantId]: [] };
       cartsRef.current = nextCarts;
       setCarts(nextCarts);
@@ -857,6 +884,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       matchingWindowMinutes: MatchingWindowMinutes;
       matchingPreference: MatchingPreference;
     }): Promise<SharedRequest | null> => {
+      if (!ensureInitialSyncReady()) return null;
       if (creatingRequestRef.current) {
         return null;
       }
@@ -902,6 +930,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const joinSharedRequest = useCallback(
     async (requestId: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!ensureInitialSyncReady()) {
+        return { ok: false, error: 'Waiting for initial server sync.' };
+      }
       try {
         const { request } = await apiClient.joinRequest(
           userIdRef.current,
@@ -935,6 +966,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const leaveSharedRequest = useCallback(
     async (requestId: string) => {
+      if (!ensureInitialSyncReady()) return;
       try {
         await apiClient.leaveRequest(userIdRef.current, requestId);
         if (activeRequestId === requestId) {
@@ -961,6 +993,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const confirmReady = useCallback(
     async (requestId: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!ensureInitialSyncReady()) {
+        return { ok: false, error: 'Waiting for initial server sync.' };
+      }
       try {
         const { request } = await apiClient.confirmParticipantReady(
           userIdRef.current,
@@ -1002,6 +1037,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       requestId: string,
       mode: 'trusted' | 'nearby' | 'far_outlier'
     ) => {
+      if (!ensureInitialSyncReady()) return;
       const targetUserId =
         mode === 'trusted'
           ? 'user-aarav'
@@ -1035,6 +1071,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const simulatePeerLeave = useCallback(
     async (requestId: string) => {
+      if (!ensureInitialSyncReady()) return;
       const req =
         requests.find((r) => r.id === requestId) ??
         myRequests.find((r) => r.id === requestId);
@@ -1060,6 +1097,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const simulateRequestExpire = useCallback(
     async (requestId: string) => {
+      if (!ensureInitialSyncReady()) return;
       try {
         await apiClient.expireRequestDemo(userIdRef.current, requestId);
         await pollUpdates({ force: true, bumpSeq: true });
@@ -1079,6 +1117,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const retryMatching = useCallback(
     async (requestId: string) => {
+      if (!ensureInitialSyncReady()) return;
       try {
         await apiClient.retryRequest(userIdRef.current, requestId);
         await pollUpdates({ force: true, bumpSeq: true });
@@ -1106,6 +1145,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       participantCount: number;
       stops: DeliveryStop[];
     }): Promise<Order | null> => {
+      if (!ensureInitialSyncReady()) return null;
       try {
         const { order } = await apiClient.createOrder(userIdRef.current, {
           restaurantId: params.restaurantId,
@@ -1154,6 +1194,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const advanceOrderTracking = useCallback(
     async (orderId: string) => {
+      if (!ensureInitialSyncReady()) return;
       const uid = userIdRef.current;
       const capturedEpoch = personaEpochRef.current;
       try {
@@ -1177,6 +1218,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const resetDemo = useCallback(async () => {
+    if (!ensureInitialSyncReady()) return;
     try {
       await apiClient.resetDemo(userIdRef.current, true);
       pendingCartRestaurantsRef.current.clear();
@@ -1196,6 +1238,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [loadForUser, showToast]);
 
   const refreshDemoSamples = useCallback(async () => {
+    if (!ensureInitialSyncReady()) return;
     try {
       await apiClient.refreshSamples(userIdRef.current);
       await pollUpdates({ force: true, bumpSeq: true });
@@ -1232,6 +1275,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         connectionStatus,
         connectionError,
         isPolling,
+        isInitialLoading: !hasSyncedInitial && connectionStatus === 'loading',
+        isServerReady: hasSyncedInitial,
         switchPersona,
         refreshAll,
         setActiveRequestId,

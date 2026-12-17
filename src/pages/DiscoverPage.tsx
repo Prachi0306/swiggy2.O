@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Filter, PlusCircle, Search, ShieldCheck, ShoppingBag } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SharedRequestCard } from '../components/shared/SharedRequestCard';
+import { SyncLoadingCard } from '../components/common/SyncLoadingCard';
 import { getBillingUiState } from '../utils/billingState';
 import { selectDiscoveryRequests } from '../utils/requestListing';
 
@@ -17,6 +18,7 @@ export const DiscoverPage: React.FC = () => {
     joinSharedRequest,
     setActiveRequestId,
     currentLocation,
+    isInitialLoading,
   } = useApp();
   const navigate = useNavigate();
 
@@ -98,14 +100,17 @@ export const DiscoverPage: React.FC = () => {
             Discover Nearby Shared Requests
           </h1>
           <p className="type-section-subtitle mt-0.5">
-            Active student requests around {currentLocation.clusterName}. Pick one matching your restaurant or start your own.
+            {isInitialLoading
+              ? 'Loading active student requests from the server...'
+              : `Active student requests around ${currentLocation.clusterName}. Pick one matching your restaurant or start your own.`}
           </p>
         </div>
 
         <button
           type="button"
+          disabled={isInitialLoading}
           onClick={() => navigate('/restaurant/mcdonalds')}
-          className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white type-btn font-bold transition-colors"
+          className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white type-btn font-bold transition-colors"
         >
           <PlusCircle className="w-4 h-4" />
           <span>New Shared Request</span>
@@ -221,7 +226,12 @@ export const DiscoverPage: React.FC = () => {
       </div>
 
       {/* Results */}
-      {filteredRequests.length === 0 ? (
+      {isInitialLoading ? (
+        <SyncLoadingCard
+          title="Loading nearby shared requests..."
+          description="Fetching compatible orders and cluster distances from the server."
+        />
+      ) : filteredRequests.length === 0 ? (
         <div className="bg-white rounded-2xl border border-[#F0E6DC] p-8 text-center space-y-3">
           <p className="type-restaurant-title">
             No matching requests for these filters

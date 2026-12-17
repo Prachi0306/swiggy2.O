@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { SyncLoadingCard } from '../components/common/SyncLoadingCard';
 import { DeliveryStop, PaymentMethod } from '../types';
 
 export const CheckoutPage: React.FC = () => {
@@ -29,6 +30,7 @@ export const CheckoutPage: React.FC = () => {
     requests,
     myRequests,
     placeOrder,
+    isInitialLoading,
   } = useApp();
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('UPI');
@@ -67,6 +69,15 @@ export const CheckoutPage: React.FC = () => {
   const backendUserAlloc = sharedReq?.costAllocation?.allocations.find(
     (a) => a.userId === profile.id
   );
+
+  if (isInitialLoading) {
+    return (
+      <SyncLoadingCard
+        title="Syncing your checkout details..."
+        description="Verifying your separate cart, participant readiness, and delivery fee allocation."
+      />
+    );
+  }
 
   if (!restaurant) {
     return (

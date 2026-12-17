@@ -11,6 +11,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { SyncLoadingCard } from '../components/common/SyncLoadingCard';
 import { SchematicRouteMap } from '../components/shared/SchematicRouteMap';
 
 const SHARED_STAGES = [
@@ -33,7 +34,7 @@ const SOLO_STAGES = [
 
 export const TrackingPage: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
-  const { orders, requests, myRequests, profile, advanceOrderTracking } = useApp();
+  const { orders, requests, myRequests, profile, advanceOrderTracking, isInitialLoading } = useApp();
 
   const order = orders.find((o) => o.id === orderId) ?? orders[0];
   const sharedReq = order?.sharedRequestId
@@ -50,6 +51,15 @@ export const TrackingPage: React.FC = () => {
     ? sharedReq.lifecycleStage === 'SHARED_TRIP_CONFIRMED' ||
       sharedReq.status === 'confirmed'
     : undefined;
+
+  if (isInitialLoading) {
+    return (
+      <SyncLoadingCard
+        title="Loading live trip tracking..."
+        description="Syncing your order and coordinated drop-off stages from the backend."
+      />
+    );
+  }
 
   if (!order) {
     return (

@@ -1,9 +1,28 @@
-import { defineConfig } from 'vite';
+import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+function injectApiPreconnectPlugin(): Plugin {
+  return {
+    name: 'inject-api-preconnect',
+    transformIndexHtml(html) {
+      const raw = (process.env.VITE_API_BASE_URL ?? '').trim();
+      if (!raw) return html;
+      try {
+        const origin = new URL(raw).origin;
+        return html.replace(
+          '</head>',
+          `    <link rel="dns-prefetch" href="${origin}" />\n    <link rel="preconnect" href="${origin}" crossorigin />\n  </head>`
+        );
+      } catch {
+        return html;
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), injectApiPreconnectPlugin()],
   server: {
     watch: {
       ignored: [

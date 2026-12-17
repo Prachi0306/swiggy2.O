@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { LocationModal } from '../components/layout/LocationModal';
+import { SyncLoadingCard } from '../components/common/SyncLoadingCard';
 
 export const ProfilePage: React.FC = () => {
   const {
@@ -23,8 +24,18 @@ export const ProfilePage: React.FC = () => {
     updateProfile,
     resetDemo,
     refreshDemoSamples,
+    isInitialLoading,
   } = useApp();
   const [locModalOpen, setLocModalOpen] = useState(false);
+
+  if (isInitialLoading) {
+    return (
+      <SyncLoadingCard
+        title="Loading student profile & demo personas..."
+        description="Syncing your persisted cluster, preferences, and available demo personas."
+      />
+    );
+  }
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 animate-fade-up">

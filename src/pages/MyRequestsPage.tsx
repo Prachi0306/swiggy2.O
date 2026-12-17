@@ -2,12 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Clock, Compass, Radio, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { SyncLoadingCard } from '../components/common/SyncLoadingCard';
 import { formatCountdown } from '../utils/format';
 
 type RequestTab = 'active' | 'joined' | 'expired' | 'completed';
 
 export const MyRequestsPage: React.FC = () => {
-  const { myRequests, restaurants, profile, leaveSharedRequest } = useApp();
+  const { myRequests, restaurants, profile, leaveSharedRequest, isInitialLoading } = useApp();
   const navigate = useNavigate();
   const [tab, setTab] = useState<RequestTab>('active');
 
@@ -80,7 +81,12 @@ export const MyRequestsPage: React.FC = () => {
       </div>
 
       {/* List */}
-      {list.length === 0 ? (
+      {isInitialLoading ? (
+        <SyncLoadingCard
+          title="Loading your shared requests..."
+          description="Syncing requests you created or joined from SQLite."
+        />
+      ) : list.length === 0 ? (
         <div className="bg-white rounded-2xl border border-[#F0E6DC] p-8 text-center space-y-3">
           <Radio className="w-7 h-7 text-[#FC8019] mx-auto" />
           <p className="text-[15px] font-bold text-[#242424]">

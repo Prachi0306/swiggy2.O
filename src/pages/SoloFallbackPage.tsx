@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Clock, RotateCcw, ShoppingBag } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { SyncLoadingCard } from '../components/common/SyncLoadingCard';
 
 export const SoloFallbackPage: React.FC = () => {
   const { restaurantId } = useParams<{ restaurantId: string }>();
@@ -17,9 +18,18 @@ export const SoloFallbackPage: React.FC = () => {
     myRequests,
     leaveSharedRequest,
     retryMatching,
+    isInitialLoading,
   } = useApp();
 
   const restaurant = restaurants.find((r) => r.id === restaurantId);
+  if (isInitialLoading) {
+    return (
+      <SyncLoadingCard
+        title="Syncing your saved cart..."
+        description="Restoring your separate cart and request state from the server."
+      />
+    );
+  }
   if (!restaurant) {
     return (
       <div className="bg-white rounded-2xl border border-[#F0E6DC] p-8 text-center">

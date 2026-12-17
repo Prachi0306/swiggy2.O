@@ -36,6 +36,7 @@ export const RestaurantDetailPage: React.FC = () => {
     myRequests,
     joinSharedRequest,
     confirmReady,
+    isInitialLoading,
   } = useApp();
 
   const restaurant = restaurants.find((r) => r.id === restaurantId);
@@ -396,27 +397,30 @@ export const RestaurantDetailPage: React.FC = () => {
                     {qty === 0 ? (
                       <button
                         type="button"
+                        disabled={isInitialLoading}
                         onClick={() => addToCart(restaurant.id, item)}
-                        className="w-24 py-2 rounded-xl bg-white border border-[#FC8019] text-[#E96B10] hover:bg-[#FC8019] hover:text-white type-btn font-extrabold transition-colors"
+                        className="w-24 py-2 rounded-xl bg-white border border-[#FC8019] text-[#E96B10] hover:bg-[#FC8019] hover:text-white disabled:opacity-50 disabled:cursor-not-allowed type-btn font-extrabold transition-colors"
                       >
-                        ADD +
+                        {isInitialLoading ? 'Sync...' : 'ADD +'}
                       </button>
                     ) : (
                       <div className="w-24 flex items-center justify-between rounded-xl bg-[#FC8019] text-white px-2 py-1.5 font-bold type-btn">
                         <button
                           type="button"
+                          disabled={isInitialLoading}
                           onClick={() => updateCartQuantity(restaurant.id, item.id, -1)}
                           aria-label={`Decrease quantity of ${item.name}`}
-                          className="p-0.5 hover:bg-black/10 rounded"
+                          className="p-0.5 hover:bg-black/10 rounded disabled:opacity-50"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
                         <span>{qty}</span>
                         <button
                           type="button"
+                          disabled={isInitialLoading}
                           onClick={() => updateCartQuantity(restaurant.id, item.id, 1)}
                           aria-label={`Increase quantity of ${item.name}`}
-                          className="p-0.5 hover:bg-black/10 rounded"
+                          className="p-0.5 hover:bg-black/10 rounded disabled:opacity-50"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -454,7 +458,16 @@ export const RestaurantDetailPage: React.FC = () => {
               )}
             </div>
 
-            {cartItems.length === 0 ? (
+            {isInitialLoading ? (
+              <div className="p-6 text-center space-y-2">
+                <p className="text-[15px] font-bold text-[#242424]">
+                  Syncing your separate cart...
+                </p>
+                <p className="text-[13px] text-[#686868]">
+                  Waiting for the live server to restore your saved cart and shared delivery status.
+                </p>
+              </div>
+            ) : cartItems.length === 0 ? (
               <div className="p-6 text-center space-y-2">
                 <p className="text-[15px] font-bold text-[#242424]">Your cart is empty</p>
                 <p className="text-[13px] text-[#686868]">

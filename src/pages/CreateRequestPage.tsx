@@ -18,6 +18,7 @@ import {
 } from '../types';
 import { SafeImage } from '../components/common/SafeImage';
 import { LiveSavingsPreview } from '../components/shared/LiveSavingsPreview';
+import { SyncLoadingCard } from '../components/common/SyncLoadingCard';
 
 export const CreateRequestPage: React.FC = () => {
   const { restaurantId } = useParams<{ restaurantId: string }>();
@@ -30,6 +31,7 @@ export const CreateRequestPage: React.FC = () => {
     getCartItems,
     getCartSubtotal,
     createSharedRequest,
+    isInitialLoading,
   } = useApp();
 
   const restaurant = restaurants.find((r) => r.id === restaurantId);
@@ -51,6 +53,15 @@ export const CreateRequestPage: React.FC = () => {
   }, [profile.id, profile.defaultPreference]);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+
+  if (isInitialLoading) {
+    return (
+      <SyncLoadingCard
+        title="Syncing your cart before request creation..."
+        description="Waiting for initial synchronization to complete before creating a live shared request."
+      />
+    );
+  }
 
   if (!restaurant) {
     return (

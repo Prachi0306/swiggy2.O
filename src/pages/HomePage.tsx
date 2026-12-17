@@ -16,6 +16,7 @@ import { useApp } from '../context/AppContext';
 import { SafeImage } from '../components/common/SafeImage';
 import { SharedRequestCard } from '../components/shared/SharedRequestCard';
 import { LocationModal } from '../components/layout/LocationModal';
+import { SyncLoadingCard } from '../components/common/SyncLoadingCard';
 import { isRequestExpired, selectDiscoveryRequests } from '../utils/requestListing';
 
 export const HomePage: React.FC = () => {
@@ -28,6 +29,7 @@ export const HomePage: React.FC = () => {
     getActiveCartSummary,
     joinSharedRequest,
     setActiveRequestId,
+    isInitialLoading,
   } = useApp();
   const navigate = useNavigate();
   const [locModalOpen, setLocModalOpen] = useState(false);
@@ -74,18 +76,21 @@ export const HomePage: React.FC = () => {
 
         <button
           type="button"
+          disabled={isInitialLoading}
           onClick={() => setLocModalOpen(true)}
-          className="self-start sm:self-auto flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white border border-[#F0E6DC] hover:border-[#FC8019] shadow-xs transition-all text-left shrink-0"
+          className="self-start sm:self-auto flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white border border-[#F0E6DC] hover:border-[#FC8019] disabled:opacity-70 shadow-xs transition-all text-left shrink-0"
         >
           <div className="w-8 h-8 rounded-lg bg-[#FFF2E6] text-[#FC8019] flex items-center justify-center shrink-0">
             <MapPin className="w-4 h-4" />
           </div>
           <div>
             <span className="block text-[11px] font-bold uppercase tracking-wider text-[#686868]">
-              {currentLocation.accommodationLabel} · Change
+              {isInitialLoading
+                ? 'Syncing cluster...'
+                : `${currentLocation.accommodationLabel} · Change`}
             </span>
             <span className="block type-location font-bold text-[#242424]">
-              {customLocationLabel}
+              {isInitialLoading ? 'Connecting to server...' : customLocationLabel}
             </span>
           </div>
         </button>
@@ -120,18 +125,22 @@ export const HomePage: React.FC = () => {
 
               <button
                 type="button"
+                disabled={isInitialLoading}
                 onClick={() => {
+                  if (isInitialLoading) return;
                   if (activeCart) {
                     navigate(`/create-request/${activeCart.restaurantId}`);
                   } else {
                     setPickerOpen(true);
                   }
                 }}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold type-btn transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-60 border border-white/20 text-white font-bold type-btn transition-colors"
               >
                 <PlusCircle className="w-4 h-4" />
                 <span>
-                  {activeCart
+                  {isInitialLoading
+                    ? 'Syncing live data...'
+                    : activeCart
                     ? `Create request (${activeCart.restaurantName})`
                     : 'Create a request'}
                 </span>
@@ -177,19 +186,28 @@ export const HomePage: React.FC = () => {
               Nearby Active Requests
             </h2>
             <p className="type-section-subtitle">
-              Live sample student requests near {currentLocation.clusterName}
+              {isInitialLoading
+                ? 'Loading live student requests for your accommodation cluster...'
+                : `Live student requests near ${currentLocation.clusterName}`}
             </p>
           </div>
-          <Link
-            to="/discover"
-            className="inline-flex items-center gap-1 type-btn font-bold text-[#FC8019] hover:text-[#E96B10] whitespace-nowrap"
-          >
-            <span>View all ({discoveryRequests.length})</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+          {!isInitialLoading && (
+            <Link
+              to="/discover"
+              className="inline-flex items-center gap-1 type-btn font-bold text-[#FC8019] hover:text-[#E96B10] whitespace-nowrap"
+            >
+              <span>View all ({discoveryRequests.length})</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          )}
         </div>
 
-        {discoveryRequests.length === 0 ? (
+        {isInitialLoading ? (
+          <SyncLoadingCard
+            title="Loading live Nearby Shared Delivery requests..."
+            description="Waking the backend and fetching compatible student requests, carts, and readiness status."
+          />
+        ) : discoveryRequests.length === 0 ? (
           <div className="bg-white rounded-2xl border border-[#F0E6DC] p-8 text-center">
             <p className="type-body font-bold text-[#242424]">
               No active nearby requests right now
@@ -270,7 +288,9 @@ export const HomePage: React.FC = () => {
                   </div>
 
                   <div className="pt-2.5 border-t border-[#F0E6DC] flex items-center justify-between type-card-meta">
-                    {matchingCount > 0 ? (
+                    {isInitialLoading ? (
+                      <span className="text-[#686868]">Syncing live requests...</span>
+                    ) : matchingCount > 0 ? (
                       <span className="font-semibold text-[#16834A]">
                         {matchingCount} active shared{' '}
                         {matchingCount === 1 ? 'request' : 'requests'} nearby
@@ -394,7 +414,11 @@ export const HomePage: React.FC = () => {
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      {activeCount > 0 ? (
+                      {isInitialLoading ? (
+                        <span className="text-[11px] text-[#686868] block">
+                          Syncing...
+                        </span>
+                      ) : activeCount > 0 ? (
                         <span className="text-[11px] font-bold text-[#16834A] block">
                           {activeCount} active
                         </span>

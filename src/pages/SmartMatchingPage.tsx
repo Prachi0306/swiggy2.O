@@ -17,6 +17,7 @@ import { CostAllocationSummary, SharedRequest } from '../types';
 import { LiveSavingsPreview } from '../components/shared/LiveSavingsPreview';
 import { SchematicRouteMap } from '../components/shared/SchematicRouteMap';
 import { SharedRequestCard } from '../components/shared/SharedRequestCard';
+import { SyncLoadingCard } from '../components/common/SyncLoadingCard';
 import { TrustBadge } from '../components/common/TrustBadge';
 import { getBillingUiState } from '../utils/billingState';
 
@@ -40,6 +41,7 @@ export const SmartMatchingPage: React.FC = () => {
     confirmReady,
     retryMatching,
     setActiveRequestId,
+    isInitialLoading,
   } = useApp();
 
   const [confirmingReady, setConfirmingReady] = useState(false);
@@ -90,6 +92,15 @@ export const SmartMatchingPage: React.FC = () => {
       return (a.request.distanceKm ?? 0) - (b.request.distanceKm ?? 0);
     });
   }, [activeRequest?.id, activeRequest?.matchingPreference, profile.defaultPreference, requests, restaurant]);
+
+  if (isInitialLoading) {
+    return (
+      <SyncLoadingCard
+        title="Connecting to Match Room..."
+        description="Syncing live participants, readiness state, and route-aware savings from the backend."
+      />
+    );
+  }
 
   if (!restaurant) {
     return (

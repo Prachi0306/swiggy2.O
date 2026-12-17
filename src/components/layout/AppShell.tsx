@@ -7,12 +7,30 @@ import { ToastContainer } from '../common/ToastContainer';
 import { JudgeDemoDrawer } from '../common/JudgeDemoDrawer';
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { connectionStatus, connectionError, refreshAll } = useApp();
+  const {
+    connectionStatus,
+    connectionError,
+    isInitialLoading,
+    isServerReady,
+    refreshAll,
+  } = useApp();
   const [demoOpen, setDemoOpen] = useState(false);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FFF9F3] text-[#242424]">
       <Navbar />
+
+      {/* Non-blocking wake indicator while initial server sync runs in background */}
+      {isInitialLoading && (
+        <div className="bg-[#FFF2E6] border-b border-[#FC8019]/30 py-2">
+          <div className="app-container flex items-center gap-2 type-card-meta text-[#E96B10] font-semibold">
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <span>
+              Connecting to live Shared Delivery server — you can browse restaurants while live requests sync...
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Explicit backend connection failure state — never silently falls back to mock data */}
       {connectionStatus === 'error' && (
@@ -38,19 +56,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       )}
 
       <main className="flex-1 app-container pt-6 pb-28 lg:pb-12">
-        {connectionStatus === 'loading' ? (
-          <div className="bg-white rounded-3xl border border-[#F0E6DC] p-12 text-center space-y-3">
-            <Loader2 className="w-7 h-7 text-[#FC8019] animate-spin mx-auto" />
-            <p className="type-body font-bold text-[#242424]">
-              Connecting to Nearby Shared Delivery server...
-            </p>
-            <p className="type-card-meta text-[#686868]">
-              Loading live student requests, carts, and orders from SQLite.
-            </p>
-          </div>
-        ) : (
-          children
-        )}
+        {children}
       </main>
 
       <footer className="border-t border-[#F0E6DC] bg-white/70 py-4 pb-20 lg:pb-4">
@@ -64,8 +70,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </span>
             <button
               type="button"
+              disabled={!isServerReady}
               onClick={() => setDemoOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FFF2E6] hover:bg-[#FFE6CE] text-[#E96B10] type-btn font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FFF2E6] hover:bg-[#FFE6CE] disabled:opacity-50 text-[#E96B10] type-btn font-bold transition-colors"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Judge Scenario Controls</span>

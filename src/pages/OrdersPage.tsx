@@ -2,9 +2,10 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Package, Sparkles, Truck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { SyncLoadingCard } from '../components/common/SyncLoadingCard';
 
 export const OrdersPage: React.FC = () => {
-  const { orders, profile } = useApp();
+  const { orders, profile, isInitialLoading } = useApp();
 
   const totalSaved = orders.reduce((sum, o) => sum + o.savings, 0);
 
@@ -26,7 +27,12 @@ export const OrdersPage: React.FC = () => {
         )}
       </div>
 
-      {orders.length === 0 ? (
+      {isInitialLoading ? (
+        <SyncLoadingCard
+          title="Loading your orders..."
+          description="Fetching your individual order history and live trip status."
+        />
+      ) : orders.length === 0 ? (
         <div className="bg-white rounded-2xl border border-[#F0E6DC] p-8 text-center space-y-3">
           <Package className="w-7 h-7 text-[#FC8019] mx-auto" />
           <p className="text-[15px] font-bold text-[#242424]">No orders yet</p>

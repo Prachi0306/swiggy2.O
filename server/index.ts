@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
 import { createDatabase } from './db';
@@ -53,6 +55,7 @@ export function createApp(
       },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'x-user-id'],
+      maxAge: 86400,
       optionsSuccessStatus: 204,
     })
   );
@@ -77,11 +80,9 @@ export function createApp(
   return { app, db };
 }
 
-const isMain =
-  process.argv[1] &&
-  (process.argv[1].endsWith('server\\index.ts') ||
-    process.argv[1].endsWith('server/index.ts') ||
-    process.argv[1].endsWith('server/index.js'));
+const entryFile = fileURLToPath(import.meta.url);
+const invokedFile = process.argv[1] ? path.resolve(process.argv[1]) : '';
+const isMain = invokedFile !== '' && entryFile === invokedFile;
 
 if (isMain) {
   const { app, db } = createApp();

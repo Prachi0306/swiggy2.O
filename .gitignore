@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-server/
 *.tsbuildinfo
 
 # Environment files (keep .env.example tracked)

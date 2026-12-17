@@ -28,6 +28,7 @@ export const Navbar: React.FC = () => {
     myRequests,
     getActiveCartSummary,
     connectionStatus,
+    isInitialLoading,
   } = useApp();
   const location = useLocation();
   const [locModalOpen, setLocModalOpen] = useState(false);
@@ -106,13 +107,14 @@ export const Navbar: React.FC = () => {
 
             <button
               type="button"
+              disabled={isInitialLoading}
               onClick={() => setLocModalOpen(true)}
-              title={customLocationLabel}
-              className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] hover:border-[#FC8019] transition-colors text-left min-w-0 shrink max-w-[190px] lg:max-w-[140px] xl:max-w-[240px] min-[1440px]:max-w-[300px]"
+              title={isInitialLoading ? 'Connecting to live server...' : customLocationLabel}
+              className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] hover:border-[#FC8019] disabled:opacity-70 transition-colors text-left min-w-0 shrink max-w-[190px] lg:max-w-[140px] xl:max-w-[240px] min-[1440px]:max-w-[300px]"
             >
               <MapPin className="w-4 h-4 text-[#FC8019] shrink-0" />
               <span className="min-w-0 flex-1 type-location font-semibold text-[#242424] truncate">
-                {customLocationLabel}
+                {isInitialLoading ? 'Syncing area...' : customLocationLabel}
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-[#686868] shrink-0" />
             </button>
@@ -224,22 +226,25 @@ export const Navbar: React.FC = () => {
             <div className="relative" ref={personaRef}>
               <button
                 type="button"
+                disabled={isInitialLoading}
                 onClick={() => setPersonaOpen((o) => !o)}
-                className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl border border-[#F0E6DC] hover:border-[#FC8019] bg-white transition-colors"
+                className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl border border-[#F0E6DC] hover:border-[#FC8019] disabled:opacity-70 bg-white transition-colors"
                 aria-label="Switch demo student user"
               >
                 <div
                   className="w-7 h-7 rounded-lg text-white text-xs font-bold flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: profile.avatarColor }}
+                  style={{
+                    backgroundColor: isInitialLoading ? '#9CA3AF' : profile.avatarColor,
+                  }}
                 >
-                  {profile.initials}
+                  {isInitialLoading ? '…' : profile.initials}
                 </div>
                 <div className="hidden sm:block text-left leading-tight max-w-[96px] xl:max-w-[130px] min-w-0">
                   <span className="block text-[13px] font-bold text-[#242424] truncate">
-                    {profile.name}
+                    {isInitialLoading ? 'Syncing user...' : profile.name}
                   </span>
                   <span className="hidden xl:block text-[11px] text-[#686868] truncate">
-                    Demo User · Switch
+                    {isInitialLoading ? 'Connecting...' : 'Demo User · Switch'}
                   </span>
                 </div>
                 <ChevronDown className="w-3.5 h-3.5 text-[#686868]" />
