@@ -86,7 +86,7 @@ export const Navbar: React.FC = () => {
                 <UtensilsCrossed className="w-5 h-5" />
               </div>
               <div className="leading-tight min-w-0">
-                <span className="block text-sm xl:text-base font-extrabold text-[#242424] tracking-tight whitespace-nowrap truncate">
+                <span className="block text-[13px] sm:text-sm xl:text-base font-extrabold text-[#242424] tracking-tight whitespace-nowrap truncate">
                   Nearby Shared Delivery
                 </span>
                 <span className="hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-[#686868] whitespace-nowrap">
@@ -181,7 +181,7 @@ export const Navbar: React.FC = () => {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white border border-[#F0E6DC] rounded-2xl shadow-xl p-3 z-50 animate-fade-up">
+                <div className="fixed sm:absolute right-4 sm:right-0 left-4 sm:left-auto top-[68px] sm:top-auto sm:mt-2 sm:w-80 bg-white border border-[#F0E6DC] rounded-2xl shadow-xl p-3 z-50 animate-fade-up">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#F0E6DC]">
                     <span className="text-xs font-bold uppercase tracking-wider text-[#686868]">
                       Activity & Nearby Alerts
@@ -251,7 +251,7 @@ export const Navbar: React.FC = () => {
               </button>
 
               {personaOpen && (
-                <div className="absolute right-0 mt-2 w-72 bg-white border border-[#F0E6DC] rounded-2xl shadow-xl p-3 z-50 animate-fade-up space-y-2">
+                <div className="fixed sm:absolute right-4 sm:right-0 left-4 sm:left-auto top-[68px] sm:top-auto sm:mt-2 sm:w-72 bg-white border border-[#F0E6DC] rounded-2xl shadow-xl p-3 z-50 animate-fade-up space-y-2 max-h-[80vh] overflow-y-auto">
                   <div className="flex items-center justify-between pb-2 border-b border-[#F0E6DC]">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-[#686868] flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5 text-[#FC8019]" />

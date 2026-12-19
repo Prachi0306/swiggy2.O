@@ -267,35 +267,35 @@ export const SmartMatchingPage: React.FC = () => {
         <section className="space-y-4">
           {/* Waiting for Participants or Participant Confirmations */}
           {isWaiting && (
-            <div className="bg-white rounded-3xl border-2 border-[#FC8019]/40 p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="bg-white rounded-2xl sm:rounded-3xl border-2 border-[#FC8019]/40 p-4 sm:p-6 shadow-sm space-y-3.5 sm:space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-3">
                   <div className="relative w-10 h-10 rounded-2xl bg-[#FFF2E6] text-[#FC8019] flex items-center justify-center shrink-0">
                     <span className="absolute inset-0 rounded-2xl bg-[#FC8019]/25 animate-pulse-ring" />
                     <Clock className="w-5 h-5 relative z-10" />
                   </div>
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#E96B10]">
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#E96B10] block">
                       {activeParticipants.length < activeRequest.minParticipants
                         ? `Waiting for Participants · ${restaurant.name}`
                         : lifecycleStage === 'AWAITING_CONFIRMATIONS'
                         ? `Awaiting Confirmations · ${restaurant.name}`
                         : `Collecting Separate Carts · ${restaurant.name}`}
                     </span>
-                    <h1 className="text-xl font-extrabold text-[#242424]">
+                    <h1 className="text-lg sm:text-xl font-extrabold text-[#242424] leading-snug">
                       {activeParticipants.length < activeRequest.minParticipants
                         ? `Waiting for ${activeRequest.minParticipants - activeParticipants.length} more student to join.`
                         : billing.statusMessage}
                     </h1>
-                    <p className="text-xs sm:text-sm text-[#686868] mt-0.5">
+                    <p className="text-xs sm:text-sm text-[#686868] mt-0.5 leading-relaxed">
                       Every participant confirms their own cart before individual billing opens. Visible near {currentLocation.clusterName}.
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 self-start sm:self-auto">
+                <div className="grid grid-cols-2 sm:flex items-center gap-2.5 w-full sm:w-auto shrink-0">
                   <div className="px-3.5 py-2 rounded-2xl bg-[#FFF9F3] border border-[#F0E6DC] text-center">
-                    <span className="block text-[10px] font-semibold text-[#686868]">
+                    <span className="block text-[11px] font-semibold text-[#686868] whitespace-nowrap">
                       Time left
                     </span>
                     <span className="text-base font-extrabold text-[#E96B10] tabular-nums">
@@ -303,7 +303,7 @@ export const SmartMatchingPage: React.FC = () => {
                     </span>
                   </div>
                   <div className="px-3.5 py-2 rounded-2xl bg-[#FFF9F3] border border-[#F0E6DC] text-center">
-                    <span className="block text-[10px] font-semibold text-[#686868]">
+                    <span className="block text-[11px] font-semibold text-[#686868] whitespace-nowrap">
                       Joined
                     </span>
                     <span className="text-base font-extrabold text-[#242424]">
@@ -314,36 +314,40 @@ export const SmartMatchingPage: React.FC = () => {
               </div>
 
               {/* Participant Readiness Status List */}
-              <div className="p-3.5 rounded-2xl bg-[#FFF9F3] border border-[#F0E6DC] space-y-2">
+              <div className="p-3 sm:p-3.5 rounded-2xl bg-[#FFF9F3] border border-[#F0E6DC] space-y-2">
                 <p className="text-[13px] font-bold text-[#242424]">
                   Participant Readiness Status
                 </p>
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   {activeParticipants.map((p) => {
                     const isMe = p.isCurrentUser || p.id === profile.id;
                     return (
                       <div
                         key={p.id}
-                        className="flex items-center justify-between gap-2 text-[13px] bg-white px-3 py-2 rounded-xl border border-[#F0E6DC]"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[13px] bg-white px-3 py-2.5 rounded-xl border border-[#F0E6DC]"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
                           <span
-                            className="w-6 h-6 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0"
+                            className="w-7 h-7 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 sm:mt-0"
                             style={{ backgroundColor: p.avatarColor }}
                           >
                             {isMe ? profile.initials : p.initials}
                           </span>
-                          <span className="font-bold text-[#242424] truncate">
-                            {isMe ? `${profile.name} (You)` : p.name}
-                          </span>
-                          <TrustBadge
-                            trustGroup={p.trustGroup}
-                            isTrustedCircle={p.isTrustedCircle}
-                            compact
-                          />
+                          <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+                            <span className="font-bold text-[#242424] wrap-break-word leading-snug">
+                              {isMe ? `${profile.name} (You)` : p.name}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <TrustBadge
+                                trustGroup={p.trustGroup}
+                                isTrustedCircle={p.isTrustedCircle}
+                                compact
+                              />
+                            </div>
+                          </div>
                         </div>
                         <span
-                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                          className={`self-start sm:self-auto ml-9 sm:ml-0 text-xs font-bold px-2.5 py-1 rounded-full shrink-0 whitespace-nowrap ${
                             p.hasConfirmed || p.cartReady
                               ? 'bg-emerald-50 text-[#16834A] border border-emerald-200'
                               : 'bg-amber-50 text-amber-800 border border-amber-200'
@@ -362,24 +366,24 @@ export const SmartMatchingPage: React.FC = () => {
               </div>
 
               {/* Your Cart Review & Confirm / Join Actions */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#F0E6DC]">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-2.5 border-t border-[#F0E6DC]">
                 {!activeRequest.isUserInvolved ? (
                   <>
                     <p className="type-card-meta text-[#686868]">
                       You are viewing {activeRequest.creatorName}&apos;s request as {profile.name}. Join to combine delivery costs while keeping your cart separate.
                     </p>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
                       <button
                         type="button"
                         onClick={() => void handleJoinMatch(activeRequest.id)}
-                        className="px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white type-btn font-bold transition-colors shadow-sm"
+                        className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white type-btn font-bold transition-colors shadow-sm"
                       >
                         Join {activeRequest.creatorName.split(' ')[0]}&apos;s Request
                       </button>
                       <button
                         type="button"
                         onClick={() => navigate(`/create-request/${restaurant.id}`)}
-                        className="px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-white hover:border-[#FC8019] text-[#242424] type-btn font-bold"
+                        className="w-full sm:w-auto min-h-[42px] px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-white hover:border-[#FC8019] text-[#242424] type-btn font-bold"
                       >
                         Create My Own Request
                       </button>
@@ -387,78 +391,78 @@ export const SmartMatchingPage: React.FC = () => {
                   </>
                 ) : (
                   <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                    className="px-3.5 py-2 rounded-xl border border-[#FC8019]/50 bg-[#FFF9F3] text-sm font-bold text-[#242424] hover:bg-[#FFF2E6]"
-                  >
-                    View Cart ({cartItems.reduce((s, c) => s + c.quantity, 0)} · ₹{subtotal})
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={handleSoloFallback}
-                    className="px-3.5 py-2 rounded-xl border border-[#F0E6DC] text-sm font-bold text-[#242424] hover:bg-[#FFF9F3]"
-                  >
-                    Order Solo Instead
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void leaveSharedRequest(activeRequest.id);
-                      navigate(`/restaurant/${restaurant.id}`);
-                    }}
-                    className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-sm font-bold text-red-700 hover:bg-red-100"
-                  >
-                    Cancel Request
-                  </button>
-                </div>
-
-                {cartItems.length === 0 ? (
-                  <Link
-                    to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold text-center"
-                  >
-                    Add Items to Cart First →
-                  </Link>
-                ) : (
-                  <div className="flex flex-col sm:items-end gap-1.5 w-full sm:w-auto">
-                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                      {!hasUserCartReady ? (
-                        <button
-                          type="button"
-                          disabled={confirmingReady}
-                          onClick={() => void handleConfirmReady()}
-                          className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white text-sm font-bold transition-colors shadow-sm"
-                        >
-                          {confirmingReady ? 'Confirming...' : 'Confirm My Order'}
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[13px] font-bold text-[#16834A]">
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>Confirmed (Ready)</span>
-                        </span>
-                      )}
-                      {billing.showBillingCta && (
-                        <button
-                          type="button"
-                          disabled={!canProceedToBilling}
-                          aria-disabled={!canProceedToBilling}
-                          onClick={handleProceedToBilling}
-                          className={`flex-1 sm:flex-initial px-5 py-2.5 rounded-xl text-sm font-bold transition-colors ${
-                            canProceedToBilling
-                              ? 'bg-[#16834A] hover:bg-emerald-700 text-white shadow-sm'
-                              : 'bg-gray-200 text-gray-500 cursor-not-allowed'
-                          }`}
-                        >
-                          Proceed to Billing →
-                        </button>
-                      )}
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
+                      <Link
+                        to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
+                        className="col-span-2 sm:col-span-1 min-h-[40px] inline-flex items-center justify-center px-3.5 py-2 rounded-xl border border-[#FC8019]/50 bg-[#FFF9F3] text-sm font-bold text-[#242424] hover:bg-[#FFF2E6] text-center whitespace-nowrap"
+                      >
+                        View Cart ({cartItems.reduce((s, c) => s + c.quantity, 0)} · ₹{subtotal})
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={handleSoloFallback}
+                        className="min-h-[40px] px-3 py-2 rounded-xl border border-[#F0E6DC] text-xs sm:text-sm font-bold text-[#242424] hover:bg-[#FFF9F3] text-center whitespace-nowrap"
+                      >
+                        Order Solo Instead
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void leaveSharedRequest(activeRequest.id);
+                          navigate(`/restaurant/${restaurant.id}`);
+                        }}
+                        className="min-h-[40px] px-3 py-2 rounded-xl border border-red-200 bg-red-50 text-xs sm:text-sm font-bold text-red-700 hover:bg-red-100 text-center whitespace-nowrap"
+                      >
+                        Cancel Request
+                      </button>
                     </div>
-                    <p className="text-xs font-semibold text-amber-800">
-                      {billing.statusMessage}
-                    </p>
-                  </div>
-                )}
+
+                    {cartItems.length === 0 ? (
+                      <Link
+                        to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
+                        className="w-full lg:w-auto min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold text-center whitespace-nowrap"
+                      >
+                        Add Items to Cart First →
+                      </Link>
+                    ) : (
+                      <div className="flex flex-col lg:items-end gap-1.5 w-full lg:w-auto">
+                        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto">
+                          {!hasUserCartReady ? (
+                            <button
+                              type="button"
+                              disabled={confirmingReady}
+                              onClick={() => void handleConfirmReady()}
+                              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] disabled:opacity-60 text-white text-sm font-bold transition-colors shadow-sm whitespace-nowrap"
+                            >
+                              {confirmingReady ? 'Confirming...' : 'Confirm My Order'}
+                            </button>
+                          ) : (
+                            <span className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[13px] font-bold text-[#16834A] whitespace-nowrap">
+                              <CheckCircle2 className="w-4 h-4 shrink-0" />
+                              <span>Confirmed (Ready)</span>
+                            </span>
+                          )}
+                          {billing.showBillingCta && (
+                            <button
+                              type="button"
+                              disabled={!canProceedToBilling}
+                              aria-disabled={!canProceedToBilling}
+                              onClick={handleProceedToBilling}
+                              className={`w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-bold transition-colors whitespace-nowrap ${
+                                canProceedToBilling
+                                  ? 'bg-[#16834A] hover:bg-emerald-700 text-white shadow-sm'
+                                  : 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                              }`}
+                            >
+                              Proceed to Billing →
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-xs font-semibold text-amber-800 lg:text-right">
+                          {billing.statusMessage}
+                        </p>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -467,27 +471,27 @@ export const SmartMatchingPage: React.FC = () => {
 
           {/* All Participants Ready */}
           {isGroupReadyForCheckout && (
-            <div className="bg-white rounded-3xl border-2 border-[#16834A]/50 p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="bg-white rounded-2xl sm:rounded-3xl border-2 border-[#16834A]/50 p-4 sm:p-6 shadow-sm space-y-3.5 sm:space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-[#16834A] flex items-center justify-center shrink-0">
                     <CheckCircle2 className="w-6 h-6" />
                   </div>
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#16834A]">
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#16834A] block">
                       All Participants Ready · {activeParticipants.length}/{activeRequest.maxParticipants} Confirmed
                     </span>
-                    <h1 className="text-xl font-extrabold text-[#242424]">
+                    <h1 className="text-lg sm:text-xl font-extrabold text-[#242424]">
                       Everyone is Ready!
                     </h1>
-                    <p className="text-xs sm:text-sm text-[#686868] mt-0.5">
+                    <p className="text-xs sm:text-sm text-[#686868] mt-0.5 leading-relaxed">
                       All participants have confirmed their separate orders. Proceed to your own billing to lock your ₹{costSummary.userAllocatedCost} delivery share.
                     </p>
                   </div>
                 </div>
 
-                <div className="px-3.5 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-center self-start sm:self-auto">
-                  <span className="block text-[10px] font-semibold text-[#16834A]">
+                <div className="px-3.5 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-center w-full sm:w-auto shrink-0 flex sm:block items-center justify-between">
+                  <span className="text-[11px] font-semibold text-[#16834A] sm:block">
                     Window active
                   </span>
                   <span className="text-base font-extrabold text-[#16834A] tabular-nums">
@@ -497,31 +501,35 @@ export const SmartMatchingPage: React.FC = () => {
               </div>
 
               {/* Participant Readiness List */}
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {activeParticipants.map((p) => {
                   const isMe = p.isCurrentUser || p.id === profile.id;
                   return (
                     <div
                       key={p.id}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] text-xs"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] text-xs"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-start sm:items-center gap-2.5 min-w-0">
                         <span
-                          className="w-6 h-6 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                          className="w-7 h-7 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 sm:mt-0"
                           style={{ backgroundColor: p.avatarColor }}
                         >
                           {isMe ? profile.initials : p.initials}
                         </span>
-                        <span className="font-bold text-[#242424] truncate">
-                          {isMe ? `${profile.name} (You)` : p.name}
-                        </span>
-                        <TrustBadge
-                          trustGroup={p.trustGroup}
-                          isTrustedCircle={p.isTrustedCircle}
-                          compact
-                        />
+                        <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+                          <span className="font-bold text-[#242424] text-[13px] wrap-break-word leading-snug">
+                            {isMe ? `${profile.name} (You)` : p.name}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <TrustBadge
+                              trustGroup={p.trustGroup}
+                              isTrustedCircle={p.isTrustedCircle}
+                              compact
+                            />
+                          </div>
+                        </div>
                       </div>
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#16834A] border border-emerald-200 shrink-0">
+                      <span className="self-start sm:self-auto ml-9 sm:ml-0 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-[#16834A] border border-emerald-200 shrink-0 whitespace-nowrap">
                         {p.hasConfirmed ? 'Order Placed (Demo)' : 'Ready'}
                       </span>
                     </div>
@@ -529,11 +537,13 @@ export const SmartMatchingPage: React.FC = () => {
                 })}
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[#F0E6DC]">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-[#F0E6DC]">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
                   <Link
                     to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                    className="px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-[#FFF9F3] text-sm font-bold text-[#242424] hover:border-[#FC8019]"
+                    className={`min-h-[42px] inline-flex items-center justify-center px-3.5 py-2 rounded-xl border border-[#F0E6DC] bg-[#FFF9F3] text-xs sm:text-sm font-bold text-[#242424] hover:border-[#FC8019] whitespace-nowrap ${
+                      lifecycleStage === 'INDIVIDUAL_CHECKOUT' ? 'col-span-2 sm:col-span-1' : ''
+                    }`}
                   >
                     View Cart ({cartItems.reduce((s, c) => s + c.quantity, 0)} · ₹{subtotal})
                   </Link>
@@ -544,7 +554,7 @@ export const SmartMatchingPage: React.FC = () => {
                         void leaveSharedRequest(activeRequest.id);
                         navigate(`/restaurant/${restaurant.id}`);
                       }}
-                      className="px-4 py-2.5 rounded-xl border border-[#F0E6DC] text-sm font-bold text-[#686868] hover:text-red-700 hover:border-red-200"
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#F0E6DC] text-xs sm:text-sm font-bold text-[#686868] hover:text-red-700 hover:border-red-200 whitespace-nowrap"
                     >
                       Leave Request
                     </button>
@@ -555,14 +565,14 @@ export const SmartMatchingPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleProceedToBilling}
-                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-sm sm:text-[15px] font-extrabold transition-colors shadow-sm"
+                    className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-sm sm:text-[15px] font-extrabold transition-colors shadow-sm whitespace-nowrap"
                   >
                     Proceed to Billing →
                   </button>
                 ) : (
                   <Link
                     to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-extrabold text-center transition-colors shadow-sm"
+                    className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center px-6 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-extrabold text-center transition-colors shadow-sm"
                   >
                     Add Items to Your Cart First
                   </Link>
@@ -573,7 +583,7 @@ export const SmartMatchingPage: React.FC = () => {
 
           {/* Already Confirmed */}
           {isConfirmed && (
-            <div className="bg-white rounded-3xl border-2 border-[#16834A]/40 p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-white rounded-2xl sm:rounded-3xl border-2 border-[#16834A]/40 p-4 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-[#16834A] flex items-center justify-center shrink-0">
                   <CheckCircle2 className="w-6 h-6" />
@@ -582,17 +592,17 @@ export const SmartMatchingPage: React.FC = () => {
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#16834A]">
                     Separate Order Confirmed
                   </span>
-                  <h1 className="text-xl font-extrabold text-[#242424]">
+                  <h1 className="text-lg sm:text-xl font-extrabold text-[#242424]">
                     Your order is in a coordinated delivery trip.
                   </h1>
-                  <p className="text-xs text-[#686868] mt-0.5">
+                  <p className="text-xs sm:text-sm text-[#686868] mt-0.5">
                     Track your delivery stops and receipt in My Orders.
                   </p>
                 </div>
               </div>
               <Link
                 to="/orders"
-                className="px-5 py-2.5 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-xs font-extrabold shrink-0 text-center"
+                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#16834A] hover:bg-emerald-700 text-white text-sm font-extrabold shrink-0 text-center"
               >
                 View My Orders
               </Link>
@@ -601,69 +611,71 @@ export const SmartMatchingPage: React.FC = () => {
 
           {/* Request Expired */}
           {isExpired && (
-            <div className="bg-white rounded-3xl border-2 border-amber-300 p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="bg-white rounded-2xl sm:rounded-3xl border-2 border-amber-300 p-4 sm:p-5 shadow-sm space-y-3">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                  <Clock className="w-5 h-5" />
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                  <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 block">
                     Matching Window Ended
                   </span>
-                  <h1 className="text-xl font-extrabold text-[#242424]">
+                  <h1 className="text-[17px] sm:text-xl font-extrabold text-[#242424] leading-snug mt-0.5">
                     No compatible students joined in time.
                   </h1>
-                  <p className="text-sm text-[#686868] mt-1">
-                    Your {restaurant.name} cart is completely safe. Continue with your individual order or restart matching.
+                  <p className="text-xs sm:text-sm text-[#686868] mt-1 leading-relaxed">
+                    Your {restaurant.name} cart is safe. Continue solo or restart matching.
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 pt-0.5">
                 <button
                   type="button"
                   onClick={handleSoloFallback}
-                  className="px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs sm:text-sm font-bold"
+                  className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold text-center"
                 >
                   Continue with Solo Order (₹{restaurant.individualDeliveryFee} delivery)
                 </button>
-                <button
-                  type="button"
-                  onClick={() => retryMatching(activeRequest.id)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-white text-xs sm:text-sm font-bold text-[#242424]"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Try Matching Again</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    leaveSharedRequest(activeRequest.id);
-                    navigate('/');
-                  }}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-[#686868] hover:text-[#242424]"
-                >
-                  Cancel Request
-                </button>
+                <div className="grid grid-cols-2 sm:flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => retryMatching(activeRequest.id)}
+                    className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#F0E6DC] bg-white hover:bg-[#FFF9F3] text-xs sm:text-sm font-bold text-[#242424]"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                    <span>Try Again</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      leaveSharedRequest(activeRequest.id);
+                      navigate('/');
+                    }}
+                    className="min-h-[40px] inline-flex items-center justify-center px-3 py-2 rounded-xl border border-[#F0E6DC] bg-white hover:bg-red-50 text-xs sm:text-sm font-bold text-[#686868] hover:text-red-700"
+                  >
+                    Cancel Request
+                  </button>
+                </div>
               </div>
             </div>
           )}
 
           {/* Route Not Feasible */}
           {isInfeasible && (
-            <div className="bg-white rounded-3xl border-2 border-red-300 p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="bg-white rounded-2xl sm:rounded-3xl border-2 border-red-300 p-4 sm:p-5 shadow-sm space-y-3">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-red-50 text-red-700 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-red-50 text-red-700 flex items-center justify-center shrink-0 mt-0.5">
+                  <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-red-700">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-red-700 block">
                     Route Check Failed
                   </span>
-                  <h1 className="text-xl font-extrabold text-[#242424]">
+                  <h1 className="text-[17px] sm:text-xl font-extrabold text-[#242424] leading-snug mt-0.5">
                     These destinations cannot be combined into an efficient delivery trip.
                   </h1>
-                  <p className="text-sm text-[#686868] mt-1">
+                  <p className="text-xs sm:text-sm text-[#686868] mt-1 leading-relaxed">
                     {activeRequest.infeasibleReason ||
                       activeFeasibility.reason ||
                       'Detour exceeds local cluster limit.'}
@@ -671,18 +683,18 @@ export const SmartMatchingPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleSoloFallback}
-                  className="px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs sm:text-sm font-bold"
+                  className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
                 >
                   Continue Solo
                 </button>
                 <button
                   type="button"
                   onClick={() => retryMatching(activeRequest.id)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-white text-xs sm:text-sm font-bold text-[#242424]"
+                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-white text-sm font-bold text-[#242424]"
                 >
                   <RefreshCw className="w-4 h-4" />
                   <span>Try Matching Again</span>
@@ -744,16 +756,16 @@ export const SmartMatchingPage: React.FC = () => {
                       )}
 
                       {isWaiting && (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                           <p className="text-[13px] font-semibold text-amber-800">
                             {billing.statusMessage}
                           </p>
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
                             {cartItems.length > 0 ? (
                               <>
                                 <Link
                                   to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                                  className="px-4 py-2.5 rounded-xl border border-[#F0E6DC] bg-white text-sm font-bold text-[#242424]"
+                                  className="min-h-[40px] inline-flex items-center justify-center px-3.5 py-2 rounded-xl border border-[#F0E6DC] bg-white text-xs sm:text-sm font-bold text-[#242424] whitespace-nowrap"
                                 >
                                   View Cart
                                 </Link>
@@ -762,7 +774,7 @@ export const SmartMatchingPage: React.FC = () => {
                                   disabled={!canProceedToBilling}
                                   aria-disabled={!canProceedToBilling}
                                   onClick={handleProceedToBilling}
-                                  className="px-5 py-2.5 rounded-xl bg-gray-200 text-gray-500 text-sm font-bold cursor-not-allowed"
+                                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-gray-200 text-gray-500 text-xs sm:text-sm font-bold cursor-not-allowed whitespace-nowrap"
                                 >
                                   Proceed to Billing →
                                 </button>
@@ -770,7 +782,7 @@ export const SmartMatchingPage: React.FC = () => {
                             ) : (
                               <Link
                                 to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                                className="px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
+                                className="col-span-2 min-h-[42px] inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
                               >
                                 Add Items to Cart First →
                               </Link>
@@ -919,18 +931,18 @@ export const SmartMatchingPage: React.FC = () => {
         !isConfirmed &&
         !isExpired &&
         !isInfeasible && (
-          <div className="lg:hidden fixed bottom-16 inset-x-3 z-30 animate-fade-up">
+          <div className="lg:hidden fixed bottom-[66px] inset-x-3 z-30 animate-fade-up">
             <div
-              className={`rounded-2xl shadow-xl p-3 flex items-center justify-between gap-2 ${
+              className={`rounded-2xl shadow-xl p-2.5 flex items-center justify-between gap-2 ${
                 canProceedToBilling
                   ? 'bg-[#16834A] text-white'
                   : 'bg-[#242424] text-white border border-white/10'
               }`}
             >
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold truncate">
                   {canProceedToBilling
-                    ? `Everyone is Ready! · Delivery ₹${costSummary.userAllocatedCost}`
+                    ? `Everyone Ready · ₹${costSummary.userAllocatedCost}`
                     : `${cartItemCount} item${cartItemCount > 1 ? 's' : ''} · ₹${subtotal}`}
                 </p>
                 <p
@@ -939,14 +951,14 @@ export const SmartMatchingPage: React.FC = () => {
                   }`}
                 >
                   {canProceedToBilling
-                    ? `Your cart: ₹${subtotal} · Est. saving ₹${costSummary.userEstimatedSaving}`
+                    ? `Est. saving ₹${costSummary.userEstimatedSaving}`
                     : billing.shortStatus}
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <Link
                   to={`/restaurant/${restaurant.id}?joinRequest=${activeRequest.id}`}
-                  className="px-3 py-2 rounded-xl bg-white/15 text-white text-xs font-bold"
+                  className="min-h-[38px] inline-flex items-center px-2.5 py-1.5 rounded-xl bg-white/15 text-white text-[11px] sm:text-xs font-bold whitespace-nowrap"
                 >
                   View Cart
                 </Link>
@@ -956,7 +968,7 @@ export const SmartMatchingPage: React.FC = () => {
                     disabled={!canProceedToBilling}
                     aria-disabled={!canProceedToBilling}
                     onClick={handleProceedToBilling}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold ${
+                    className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold whitespace-nowrap ${
                       canProceedToBilling
                         ? 'bg-white text-[#16834A]'
                         : 'bg-white/15 text-gray-300 cursor-not-allowed'

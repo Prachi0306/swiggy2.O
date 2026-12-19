@@ -224,7 +224,7 @@ export const CreateRequestPage: React.FC = () => {
                 1. Matching Window
               </h3>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {([5, 10] as MatchingWindowMinutes[]).map((mins) => {
                 const active = windowMinutes === mins;
                 return (

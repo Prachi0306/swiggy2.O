@@ -55,11 +55,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </div>
       )}
 
-      <main className="flex-1 app-container pt-6 pb-28 lg:pb-12">
+      <main className="flex-1 app-container pt-5 sm:pt-6 pb-36 lg:pb-12">
         {children}
       </main>
 
-      <footer className="border-t border-[#F0E6DC] bg-white/70 py-4 pb-20 lg:pb-4">
+      <footer className="border-t border-[#F0E6DC] bg-white/70 py-4 pb-36 lg:pb-4">
         <div className="app-container flex flex-wrap items-center justify-between gap-3 type-card-meta text-[#686868]">
           <span>
             Nearby Shared Delivery — Interactive Multi-User Prototype for Swiggy Food for Thought 2.0.

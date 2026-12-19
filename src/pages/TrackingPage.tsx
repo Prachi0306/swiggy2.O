@@ -349,16 +349,16 @@ export const TrackingPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             <Link
               to="/"
-              className="flex-1 py-2.5 rounded-xl bg-white border border-[#F0E6DC] text-center text-xs font-bold text-[#242424] hover:bg-[#FFF9F3]"
+              className="min-h-[42px] inline-flex items-center justify-center py-2.5 rounded-xl bg-white border border-[#F0E6DC] text-center text-xs sm:text-sm font-bold text-[#242424] hover:bg-[#FFF9F3]"
             >
               Back to Home
             </Link>
             <Link
               to="/orders"
-              className="flex-1 py-2.5 rounded-xl bg-[#FC8019] text-center text-xs font-bold text-white hover:bg-[#E96B10]"
+              className="min-h-[42px] inline-flex items-center justify-center py-2.5 rounded-xl bg-[#FC8019] text-center text-xs sm:text-sm font-bold text-white hover:bg-[#E96B10]"
             >
               All My Orders
             </Link>

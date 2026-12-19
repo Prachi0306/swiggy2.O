@@ -129,28 +129,28 @@ export const SharedRequestCard: React.FC<SharedRequestCardProps> = ({
       </div>
 
       {/* Metrics row */}
-      <div className="grid grid-cols-3 gap-2 py-2.5 px-3 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] type-card-meta">
-        <div>
-          <span className="text-[#686868] block text-xs">Interested</span>
-          <span className="font-bold text-[#242424] inline-flex items-center gap-1 mt-0.5">
-            <Users className="w-3.5 h-3.5 text-[#FC8019]" />
-            {request.participants.length}/{request.maxParticipants} students
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 py-2.5 px-2.5 sm:px-3 rounded-xl bg-[#FFF9F3] border border-[#F0E6DC] type-card-meta">
+        <div className="min-w-0">
+          <span className="text-[#686868] block text-[11px] sm:text-xs leading-tight">Interested</span>
+          <span className="font-bold text-[#242424] inline-flex items-center gap-1 mt-0.5 text-xs sm:text-[13px]">
+            <Users className="w-3.5 h-3.5 text-[#FC8019] shrink-0" />
+            <span className="truncate">{request.participants.length}/{request.maxParticipants}</span>
           </span>
         </div>
 
-        <div>
-          <span className="text-[#686868] block text-xs">Approx. distance</span>
-          <span className="font-bold text-[#242424] inline-flex items-center gap-1 mt-0.5">
-            <MapPin className="w-3.5 h-3.5 text-[#FC8019]" />
-            {avgDistance > 0 ? `${avgDistance.toFixed(1)} km` : 'Same cluster'}
+        <div className="min-w-0">
+          <span className="text-[#686868] block text-[11px] sm:text-xs leading-tight">Distance</span>
+          <span className="font-bold text-[#242424] inline-flex items-center gap-1 mt-0.5 text-xs sm:text-[13px]">
+            <MapPin className="w-3.5 h-3.5 text-[#FC8019] shrink-0" />
+            <span className="truncate">{avgDistance > 0 ? `${avgDistance.toFixed(1)} km` : 'Cluster'}</span>
           </span>
         </div>
 
-        <div className="text-right">
-          <span className="text-[#686868] block text-xs">
+        <div className="text-right min-w-0">
+          <span className="text-[#686868] block text-[10.5px] sm:text-xs leading-tight">
             {showConditionalOneJoin ? 'If 1 joins (est.)' : 'Est. saving'}
           </span>
-          <span className="font-extrabold text-[#16834A] block mt-0.5">
+          <span className="font-extrabold text-[#16834A] block mt-0.5 text-xs sm:text-[13px]">
             {showConditionalOneJoin && twoPersonTier
               ? `~₹${twoPersonTier.estimatedSaving}`
               : `~₹${projectedSaving}`}
@@ -160,7 +160,7 @@ export const SharedRequestCard: React.FC<SharedRequestCardProps> = ({
 
       {/* Price comparison + CTA */}
       <div className="space-y-2 pt-1">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="type-card-meta">
             {showConditionalOneJoin && twoPersonTier ? (
               <>
@@ -185,16 +185,16 @@ export const SharedRequestCard: React.FC<SharedRequestCardProps> = ({
           </div>
 
           {effectiveDisabledReason ? (
-            <span className="text-xs sm:text-[13px] font-semibold text-[#686868] bg-gray-100 px-3 py-1.5 rounded-xl text-right">
+            <span className="text-xs sm:text-[13px] font-semibold text-[#686868] bg-gray-100 px-3 py-1.5 rounded-xl text-left sm:text-right">
               {effectiveDisabledReason}
             </span>
           ) : userAlreadyIn ? (
-            <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-end gap-1.5 w-full sm:w-auto">
               {userCartItemCount > 0 ? (
                 <>
                   <Link
                     to={`/restaurant/${request.restaurantId}?joinRequest=${request.id}`}
-                    className="px-3.5 py-2 rounded-xl type-btn font-bold border border-[#F0E6DC] bg-[#FFF9F3] text-[#242424] hover:border-[#FC8019] whitespace-nowrap"
+                    className="min-h-[40px] inline-flex items-center justify-center px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border border-[#F0E6DC] bg-[#FFF9F3] text-[#242424] hover:border-[#FC8019] whitespace-nowrap"
                   >
                     View Cart ({userCartItemCount})
                   </Link>
@@ -208,7 +208,7 @@ export const SharedRequestCard: React.FC<SharedRequestCardProps> = ({
                           navigate(billing.checkoutPath);
                         }
                       }}
-                      className={`px-3.5 py-2 rounded-xl type-btn font-bold whitespace-nowrap transition-colors ${
+                      className={`min-h-[40px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${
                         billing.canProceedToBilling
                           ? 'bg-[#16834A] hover:bg-emerald-700 text-white'
                           : 'bg-gray-200 text-gray-500 cursor-not-allowed'
@@ -221,7 +221,7 @@ export const SharedRequestCard: React.FC<SharedRequestCardProps> = ({
               ) : (
                 <Link
                   to={`/restaurant/${request.restaurantId}?joinRequest=${request.id}`}
-                  className="px-3.5 py-2 rounded-xl type-btn font-bold bg-[#FC8019] hover:bg-[#E96B10] text-white transition-colors whitespace-nowrap"
+                  className="min-h-[40px] inline-flex items-center justify-center px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#FC8019] hover:bg-[#E96B10] text-white transition-colors whitespace-nowrap"
                 >
                   Add Items
                 </Link>
@@ -229,7 +229,9 @@ export const SharedRequestCard: React.FC<SharedRequestCardProps> = ({
               <button
                 type="button"
                 onClick={() => onView?.(request.id)}
-                className="px-3.5 py-2 rounded-xl type-btn font-bold bg-[#242424] hover:bg-black text-white transition-colors whitespace-nowrap"
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#242424] hover:bg-black text-white transition-colors whitespace-nowrap ${
+                  userCartItemCount > 0 && billing.showBillingCta ? 'col-span-2 sm:col-span-1' : ''
+                }`}
               >
                 View Match Room
               </button>
@@ -239,7 +241,7 @@ export const SharedRequestCard: React.FC<SharedRequestCardProps> = ({
               type="button"
               disabled={isExpired || isFull}
               onClick={() => onJoin?.(request.id)}
-              className="px-4 py-2 rounded-xl type-btn font-bold bg-[#FC8019] hover:bg-[#E96B10] disabled:bg-gray-200 disabled:text-gray-500 text-white transition-colors whitespace-nowrap"
+              className="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-xl type-btn font-bold bg-[#FC8019] hover:bg-[#E96B10] disabled:bg-gray-200 disabled:text-gray-500 text-white transition-colors whitespace-nowrap"
             >
               {isFull ? 'Group Full' : isExpired ? 'Expired' : 'Join & Save'}
             </button>

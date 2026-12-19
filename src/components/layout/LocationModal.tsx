@@ -62,8 +62,8 @@ export const LocationModal: React.FC<LocationModalProps> = ({ open, onClose }) =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="bg-white rounded-2xl border border-[#F0E6DC] shadow-xl max-w-md w-full p-5 animate-fade-up">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-4">
+      <div className="bg-white rounded-2xl border border-[#F0E6DC] shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 animate-fade-up">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-[#FFF2E6] flex items-center justify-center text-[#FC8019]">

@@ -63,13 +63,13 @@ export const MyRequestsPage: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`px-3.5 py-2 rounded-xl text-[13px] font-bold shrink-0 transition-colors ${
+            className={`min-h-[40px] px-3 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-colors text-center truncate ${
               tab === t.id
                 ? 'bg-[#242424] text-white'
                 : 'bg-white border border-[#F0E6DC] text-[#686868] hover:text-[#242424]'
@@ -140,7 +140,7 @@ export const MyRequestsPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   {(req.status === 'waiting' ||
                     req.status === 'ready' ||
                     req.status === 'infeasible') && (
@@ -150,14 +150,14 @@ export const MyRequestsPage: React.FC = () => {
                         onClick={() =>
                           navigate(`/matching/${req.restaurantId}/${req.id}`)
                         }
-                        className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
+                        className="flex-1 sm:flex-initial min-h-[40px] px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
                       >
                         Open Match Room
                       </button>
                       <button
                         type="button"
                         onClick={() => leaveSharedRequest(req.id)}
-                        className="px-3.5 py-2 rounded-xl border border-[#F0E6DC] text-sm font-bold text-[#686868] hover:text-red-700"
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#F0E6DC] text-sm font-bold text-[#686868] hover:text-red-700"
                       >
                         Cancel
                       </button>
@@ -169,7 +169,7 @@ export const MyRequestsPage: React.FC = () => {
                       onClick={() =>
                         navigate(`/fallback/${req.restaurantId}?requestId=${req.id}`)
                       }
-                      className="px-4 py-2 rounded-xl bg-[#242424] text-white text-sm font-bold"
+                      className="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-xl bg-[#242424] text-white text-sm font-bold"
                     >
                       Solo Fallback
                     </button>

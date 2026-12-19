@@ -250,7 +250,7 @@ export const ProfilePage: React.FC = () => {
             <button
               type="button"
               onClick={() => void resetDemo()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#242424] hover:bg-black text-white text-xs font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] rounded-xl bg-[#242424] hover:bg-black text-white text-sm font-bold transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset Demo</span>

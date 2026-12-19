@@ -182,11 +182,11 @@ export const RestaurantDetailPage: React.FC = () => {
             </div>
           </div>
           {cartItems.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
               <button
                 type="button"
                 onClick={scrollToCart}
-                className="px-3.5 py-2 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] text-sm font-bold"
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] text-sm font-bold"
               >
                 View Cart ({cartItemCount})
               </button>
@@ -194,7 +194,7 @@ export const RestaurantDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleConfirmOrderFromMenu()}
-                  className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
                 >
                   {isInGroup ? 'Confirm My Order' : 'Join & Confirm Order'}
                 </button>
@@ -209,7 +209,7 @@ export const RestaurantDetailPage: React.FC = () => {
                       navigate(billing.checkoutPath);
                     }
                   }}
-                  className={`px-4 py-2 rounded-xl text-sm font-bold transition-colors ${
+                  className={`min-h-[40px] px-4 py-2 rounded-xl text-sm font-bold transition-colors ${
                     billing.canProceedToBilling
                       ? 'bg-[#16834A] hover:bg-emerald-700 text-white'
                       : 'bg-gray-200 text-gray-500 cursor-not-allowed'
@@ -221,7 +221,7 @@ export const RestaurantDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleProceedShared()}
-                  className="px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-sm font-bold"
                 >
                   View Match Room
                 </button>
@@ -313,14 +313,14 @@ export const RestaurantDetailPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Menu Column */}
         <div className="lg:col-span-7 xl:col-span-8 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-[#F0E6DC]">
-            <div className="flex items-center gap-1.5 overflow-x-auto">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white p-3 rounded-2xl border border-[#F0E6DC]">
+            <div className="flex flex-wrap items-center gap-1.5">
               {categories.map((cat) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3.5 py-1.5 rounded-xl text-[13px] font-bold shrink-0 transition-colors ${
+                  className={`px-3.5 py-2 min-h-[36px] rounded-xl text-[13px] font-bold shrink-0 transition-colors ${
                     selectedCategory === cat
                       ? 'bg-[#242424] text-white'
                       : 'bg-[#FFF9F3] text-[#686868] hover:text-[#242424]'
@@ -334,7 +334,7 @@ export const RestaurantDetailPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setVegOnly((v) => !v)}
-              className={`px-3.5 py-1.5 rounded-xl text-[13px] font-bold border transition-colors ${
+              className={`px-3.5 py-2 min-h-[36px] rounded-xl text-[13px] font-bold border transition-colors ${
                 vegOnly
                   ? 'bg-emerald-50 border-emerald-300 text-[#16834A]'
                   : 'bg-white border-[#F0E6DC] text-[#686868]'
@@ -662,23 +662,23 @@ export const RestaurantDetailPage: React.FC = () => {
 
       {/* Sticky Mobile Cart Bar so mobile users immediately see View Cart and Proceed to Billing */}
       {cartItems.length > 0 && (
-        <div className="lg:hidden fixed bottom-16 inset-x-3 z-30 animate-fade-up">
-          <div className="bg-[#242424] text-white rounded-2xl shadow-xl border border-white/10 p-3 flex items-center justify-between gap-2">
-            <div className="min-w-0">
+        <div className="lg:hidden fixed bottom-[66px] inset-x-3 z-30 animate-fade-up">
+          <div className="bg-[#242424] text-white rounded-2xl shadow-xl border border-white/10 p-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
               <p className="text-xs font-extrabold truncate">
                 {cartItemCount} item{cartItemCount > 1 ? 's' : ''} · ₹{subtotal}
               </p>
               <p className="text-[11px] text-amber-200 truncate">
                 {activeUserRequest
                   ? billing.shortStatus
-                  : `Solo fee ₹${restaurant.individualDeliveryFee} (Total ₹${individualTotal})`}
+                  : `Solo fee ₹${restaurant.individualDeliveryFee} (₹${individualTotal})`}
               </p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={scrollToCart}
-                className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+                className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] sm:text-xs font-bold whitespace-nowrap"
               >
                 View Cart
               </button>
@@ -692,7 +692,7 @@ export const RestaurantDetailPage: React.FC = () => {
                       navigate(billing.checkoutPath);
                     }
                   }}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+                  className={`min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-colors whitespace-nowrap ${
                     billing.canProceedToBilling
                       ? 'bg-[#16834A] hover:bg-emerald-700 text-white'
                       : 'bg-white/15 text-gray-300 cursor-not-allowed'
@@ -704,7 +704,7 @@ export const RestaurantDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleProceedShared()}
-                  className="px-3.5 py-2 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-xs font-extrabold"
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FC8019] hover:bg-[#E96B10] text-white text-[11px] sm:text-xs font-extrabold whitespace-nowrap"
                 >
                   {isInGroup
                     ? 'Match Room'

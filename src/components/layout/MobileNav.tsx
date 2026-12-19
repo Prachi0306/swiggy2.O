@@ -20,7 +20,7 @@ export const MobileNav: React.FC = () => {
   ];
 
   return (
-    <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#F0E6DC] px-2 py-1.5">
+    <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#F0E6DC] px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]">
       <div className="max-w-md mx-auto grid grid-cols-5 gap-1">
         {items.map((item) => {
           const Icon = item.icon;

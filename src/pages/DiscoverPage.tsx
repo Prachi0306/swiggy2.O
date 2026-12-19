@@ -132,12 +132,12 @@ export const DiscoverPage: React.FC = () => {
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
             <Link
               to={`/restaurant/${activeCart.restaurantId}${
                 activeCartRequest ? `?joinRequest=${activeCartRequest.id}` : ''
               }`}
-              className="px-3.5 py-2 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] type-btn font-bold"
+              className="min-h-[40px] inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-white border border-[#FC8019]/40 text-[#242424] type-btn font-bold"
             >
               View Cart ({activeCart.itemCount})
             </Link>
@@ -154,7 +154,7 @@ export const DiscoverPage: React.FC = () => {
                     navigate(activeCartBilling.checkoutPath);
                   }
                 }}
-                className={`px-4 py-2 rounded-xl type-btn font-bold transition-colors ${
+                className={`min-h-[40px] px-4 py-2 rounded-xl type-btn font-bold transition-colors ${
                   activeCartBilling.canProceedToBilling
                     ? 'bg-[#16834A] hover:bg-emerald-700 text-white'
                     : 'bg-gray-200 text-gray-500 cursor-not-allowed'
@@ -195,12 +195,15 @@ export const DiscoverPage: React.FC = () => {
           </button>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <Filter className="w-3.5 h-3.5 text-[#686868] shrink-0" />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#686868] mr-1">
+            <Filter className="w-3.5 h-3.5 shrink-0" />
+            <span>Restaurant:</span>
+          </span>
           <button
             type="button"
             onClick={() => setSelectedRestaurantId('all')}
-            className={`px-3.5 py-1.5 rounded-full type-card-meta font-semibold shrink-0 transition-colors ${
+            className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs sm:type-card-meta font-semibold shrink-0 transition-colors ${
               selectedRestaurantId === 'all'
                 ? 'bg-[#242424] text-white'
                 : 'bg-[#FFF9F3] text-[#686868] border border-[#F0E6DC]'
@@ -213,7 +216,7 @@ export const DiscoverPage: React.FC = () => {
               key={r.id}
               type="button"
               onClick={() => setSelectedRestaurantId(r.id)}
-              className={`px-3.5 py-1.5 rounded-full type-card-meta font-semibold shrink-0 transition-colors ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs sm:type-card-meta font-semibold shrink-0 transition-colors ${
                 selectedRestaurantId === r.id
                   ? 'bg-[#FC8019] text-white'
                   : 'bg-[#FFF9F3] text-[#686868] border border-[#F0E6DC]'
